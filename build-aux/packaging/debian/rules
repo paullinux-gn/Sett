@@ -1,0 +1,10 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@ --buildsystem=meson --builddirectory=build-debian
+
+override_dh_auto_configure:
+	dh_auto_configure -- --prefix=/usr/lib/sett --libdir=lib --bindir=bin --libexecdir=libexec --datadir=share --sysconfdir=etc --localedir=share/locale --mandir=share/man
+
+override_dh_auto_install:
+	bash build-aux/packaging/stage-native.sh build-debian "$(CURDIR)/debian/sett"

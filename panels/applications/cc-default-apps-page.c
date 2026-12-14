@@ -90,7 +90,7 @@ app_info_monitor_changed_cb (CcDefaultAppsPage *self)
     gboolean is_terminal1_available;
 
     terminal_row_model = adw_combo_row_get_model (ADW_COMBO_ROW (self->terminal_row));
-    is_terminal1_available = g_list_model_get_n_items (terminal_row_model) > 0;
+    is_terminal1_available = terminal_row_model != NULL && g_list_model_get_n_items (terminal_row_model) > 0;
 
     gtk_widget_set_visible (self->terminal_row, is_terminal1_available);
 }

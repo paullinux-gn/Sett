@@ -1,0 +1,27 @@
+Source: sett
+Section: gnome
+Priority: optional
+Maintainer: Sett maintainers <329649432+paullinux-gn@users.noreply.github.com>
+Standards-Version: 4.7.2
+Homepage: https://github.com/paullinux-gn/Sett
+Build-Depends: debhelper-compat (= 13), blueprint-compiler (>= 0.19), git,
+ gettext, meson, ninja-build, pkgconf, python3, tecla,
+ gnome-settings-daemon-dev, gsettings-desktop-schemas-dev (>= 51),
+ libaccountsservice-dev (>= 26.27.3), libadwaita-1-dev, libcolord-dev,
+ libcolord-gtk4-dev, libcups2-dev, libepoxy-dev, libfontconfig-dev, libgcr-4-dev,
+ libglib2.0-dev (>= 2.90), libgnome-bluetooth-ui-3.0-dev, libgnome-desktop-4-dev (>= 51),
+ libgnome-bg-4-dev, libgnome-qr-gtk-4-dev, libgnutls28-dev, libgoa-1.0-dev,
+ libgoa-backend-1.0-dev, libgsound-dev, libgtk-4-dev (>= 4.23), libgtop2-dev,
+ libgudev-1.0-dev, libibus-1.0-dev, libjson-glib-dev, libmm-glib-dev, libnm-dev,
+ libnma-gtk4-dev, libpolkit-gobject-1-dev, libpulse-dev, libpwquality-dev,
+ libsecret-1-dev, libsmbclient-dev, libsoup-3.0-dev, libupower-glib-dev (>= 1.90.6),
+ libwacom-dev, libxkbcommon-dev, libxml2-dev, libxi-dev, libx11-dev
+
+Package: sett
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends}, gnome-settings-daemon,
+ gsettings-desktop-schemas (>= 51), tecla, upower
+Recommends: gnome-shell, network-manager, modemmanager
+Description: extended settings for the GNOME desktop
+ Sett brings familiar GNOME settings and extra desktop controls together
+ in a standalone application.

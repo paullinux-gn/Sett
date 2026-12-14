@@ -17,6 +17,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include <config.h>
+
 #include <gio/gdesktopappinfo.h>
 
 #include "cc-default-apps-row.h"
@@ -93,6 +95,7 @@ cc_default_intents_row_finalize (GObject *object)
     G_OBJECT_CLASS (cc_default_intents_row_parent_class)->finalize (object);
 }
 
+#ifdef HAVE_GIO_APP_INTENTS
 static void
 notify_selected_item_cb (CcDefaultIntentsRow *self)
 {
@@ -173,6 +176,8 @@ cc_default_intents_row_constructed (GObject *object)
     g_signal_connect (self, "notify::selected-item", G_CALLBACK (notify_selected_item_cb), NULL);
 }
 
+#endif
+
 static void
 cc_default_intents_row_class_init (CcDefaultIntentsRowClass *klass)
 {
@@ -180,7 +185,9 @@ cc_default_intents_row_class_init (CcDefaultIntentsRowClass *klass)
 
     object_class->get_property = cc_default_intents_row_get_property;
     object_class->set_property = cc_default_intents_row_set_property;
+#ifdef HAVE_GIO_APP_INTENTS
     object_class->constructed = cc_default_intents_row_constructed;
+#endif
     object_class->dispose = cc_default_intents_row_dispose;
     object_class->finalize = cc_default_intents_row_finalize;
 

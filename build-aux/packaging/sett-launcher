@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+prefix=/usr/lib/sett
+user_data=${XDG_DATA_HOME:-"$HOME/.local/share"}
+export XDG_DATA_DIRS="$prefix/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:$user_data/flatpak/exports/share:/var/lib/flatpak/exports/share"
+exec "$prefix/bin/sett" "$@"
