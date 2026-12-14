@@ -13,7 +13,7 @@ depends=('accountsservice>=26.27.3' 'colord-gtk4' 'fontconfig' 'gcr-4' 'glib2>=2
          'libgtop' 'libgudev' 'libibus' 'libmm-glib' 'libnm' 'libnma-gtk4' 'libpulse'
          'libpwquality' 'libsecret' 'libsoup3' 'libwacom' 'libxml2' 'polkit' 'smbclient'
          'libcups' 'gnutls' 'json-glib' 'tecla' 'gtk-update-icon-cache')
-makedepends=('blueprint-compiler' 'git' 'meson' 'ninja' 'python')
+makedepends=('blueprint-compiler' 'git' 'glib2-devel' 'meson' 'ninja' 'python')
 optdepends=('gnome-shell: GNOME Shell integration' 'networkmanager: network settings'
             'upower: battery and power settings' 'modemmanager: mobile broadband settings')
 depends+=('upower>=1.90.6')

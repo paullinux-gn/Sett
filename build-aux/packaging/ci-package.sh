@@ -30,6 +30,7 @@ case "${1:-}" in
         apt-get install -y --no-install-recommends devscripts equivs build-essential gnome-control-center
         cp -a build-aux/packaging/debian debian
         mk-build-deps --install --remove --tool 'apt-get -y --no-install-recommends' debian/control
+        meson subprojects download libgxdp
         dpkg-buildpackage -b -us -uc
         package=(../sett_*_amd64.deb)
         mkdir -p "$artifacts/stage"
@@ -49,8 +50,8 @@ case "${1:-}" in
         topdir=$(mktemp -d)
         mkdir -p "$topdir/SOURCES"
         version=$(rpmspec -q --srpm --qf '%{version}' "$spec")
-        git archive --prefix="sett-$version/" HEAD > "$topdir/source.tar"
-        git -C subprojects/gvc archive --prefix="sett-$version/subprojects/gvc/" HEAD > "$topdir/gvc.tar"
+        git -c safe.directory="$src" archive --prefix="sett-$version/" HEAD > "$topdir/source.tar"
+        git -c safe.directory="$src/subprojects/gvc" -C subprojects/gvc archive --prefix="sett-$version/subprojects/gvc/" HEAD > "$topdir/gvc.tar"
         tar --concatenate --file="$topdir/source.tar" "$topdir/gvc.tar"
         gzip -c "$topdir/source.tar" > "$topdir/SOURCES/sett-$version.tar.gz"
         rpmbuild -bb --define "_topdir $topdir" "$spec"
