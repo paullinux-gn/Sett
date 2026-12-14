@@ -861,7 +861,13 @@ ap_sort (gconstpointer a, gconstpointer b, gpointer data)
             return 1;
     }
 
-    /* Show configured networks before non-configured */
+    /* Put saved profiles with no visible signal after networks in range. */
+    apa = cc_wifi_connection_row_best_access_point (a_row);
+    apb = cc_wifi_connection_row_best_access_point (b_row);
+    if ((apa != NULL) != (apb != NULL))
+        return apa ? -1 : 1;
+
+    /* Show configured networks before non-configured networks in range. */
     a_configured = cc_wifi_connection_row_get_connection (a_row) != NULL;
     b_configured = cc_wifi_connection_row_get_connection (b_row) != NULL;
     if (a_configured != b_configured) {
@@ -871,11 +877,7 @@ ap_sort (gconstpointer a, gconstpointer b, gpointer data)
             return 1;
     }
 
-    /* Show higher strength networks above lower strength ones */
-
-    apa = cc_wifi_connection_row_best_access_point (a_row);
-    apb = cc_wifi_connection_row_best_access_point (b_row);
-
+    /* Show higher strength networks above lower strength ones. */
     if (apa)
         sa = nm_access_point_get_strength (apa);
     else
@@ -1056,13 +1058,13 @@ net_device_wifi_new (CcPanel *panel, NMClient *client, NMDevice *device)
 
     g_signal_connect_object (device, "state-changed", G_CALLBACK (nm_device_wifi_refresh_ui), self, G_CONNECT_SWAPPED);
 
-    /* Set up the main Visible Networks list */
-    list = cc_wifi_connection_list_new (client, NM_DEVICE_WIFI (device), TRUE, TRUE, FALSE, FALSE, TRUE);
+    /* Keep saved profiles in the main list even when they have no visible access point. */
+    list = cc_wifi_connection_list_new (client, NM_DEVICE_WIFI (device), FALSE, TRUE, FALSE, FALSE, TRUE);
     cc_wifi_connection_list_set_placeholder_text (list, _("Searching for networks…"));
     gtk_box_append (self->listbox_box, GTK_WIDGET (list));
 
     listbox = cc_wifi_connection_list_get_list_box (list);
-    gtk_accessible_update_property (GTK_ACCESSIBLE (listbox), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Visible Networks"), -1);
+    gtk_accessible_update_property (GTK_ACCESSIBLE (listbox), GTK_ACCESSIBLE_PROPERTY_LABEL, _("Wi-Fi Networks"), -1);
     gtk_list_box_set_sort_func (listbox, (GtkListBoxSortFunc) ap_sort, self, NULL);
 
     g_signal_connect_object (listbox, "row-activated", G_CALLBACK (ap_activated), self, G_CONNECT_SWAPPED);

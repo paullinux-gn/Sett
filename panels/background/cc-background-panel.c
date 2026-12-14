@@ -32,6 +32,9 @@
 #include "cc-background-chooser.h"
 #include "cc-background-item.h"
 #include "cc-background-preview.h"
+#include "cc-background-preferences.h"
+#include "panels/common/cc-ui-util.h"
+#include "cc-window-button-layout.h"
 #include "cc-background-resources.h"
 
 #define WP_PATH_ID "org.gnome.desktop.background"
@@ -66,6 +69,20 @@ struct _CcBackgroundPanel {
     CcBackgroundPreview *dark_preview;
     GtkToggleButton *default_toggle;
     GtkToggleButton *dark_toggle;
+    CcBackgroundPreview *light_preview;
+    GtkToggleButton *light_toggle;
+    AdwComboRow *wallpaper_fit_row;
+    AdwComboRow *cursor_theme_row;
+    AdwComboRow *icon_theme_row;
+    AdwComboRow *gtk_theme_row;
+    GtkFontDialogButton *interface_font_button;
+    GtkFontDialogButton *document_font_button;
+    GtkFontDialogButton *monospace_font_button;
+    AdwSpinRow *font_scale_row;
+    AdwComboRow *font_hinting_row;
+    AdwComboRow *font_antialiasing_row;
+    AdwPreferencesGroup *window_decorations_group;
+    gboolean synchronizing_style;
 };
 
 CC_PANEL_REGISTER (CcBackgroundPanel, cc_background_panel)
@@ -203,18 +220,21 @@ reload_accent_color_toggles (CcBackgroundPanel *self)
 static void
 reload_color_scheme (CcBackgroundPanel *self)
 {
-    GDesktopColorScheme scheme;
+    GDesktopColorScheme scheme = g_settings_get_enum (self->interface_settings, INTERFACE_COLOR_SCHEME_KEY);
 
-    scheme = g_settings_get_enum (self->interface_settings, INTERFACE_COLOR_SCHEME_KEY);
-
-    if (scheme == G_DESKTOP_COLOR_SCHEME_DEFAULT) {
-        gtk_toggle_button_set_active (self->default_toggle, TRUE);
-    } else if (scheme == G_DESKTOP_COLOR_SCHEME_PREFER_DARK) {
+    self->synchronizing_style = TRUE;
+    switch (scheme) {
+    case G_DESKTOP_COLOR_SCHEME_PREFER_LIGHT:
+        gtk_toggle_button_set_active (self->light_toggle, TRUE);
+        break;
+    case G_DESKTOP_COLOR_SCHEME_PREFER_DARK:
         gtk_toggle_button_set_active (self->dark_toggle, TRUE);
-    } else {
-        gtk_toggle_button_set_active (self->default_toggle, FALSE);
-        gtk_toggle_button_set_active (self->dark_toggle, FALSE);
+        break;
+    default:
+        gtk_toggle_button_set_active (self->default_toggle, TRUE);
+        break;
     }
+    self->synchronizing_style = FALSE;
 }
 
 static void
@@ -239,10 +259,15 @@ set_color_scheme (CcBackgroundPanel *self, GDesktopColorScheme color_scheme)
 static void
 on_color_scheme_toggle_active_cb (CcBackgroundPanel *self)
 {
+    if (!self->interface_settings || self->synchronizing_style)
+        return;
+
     if (gtk_toggle_button_get_active (self->default_toggle))
         set_color_scheme (self, G_DESKTOP_COLOR_SCHEME_DEFAULT);
     else if (gtk_toggle_button_get_active (self->dark_toggle))
         set_color_scheme (self, G_DESKTOP_COLOR_SCHEME_PREFER_DARK);
+    else if (gtk_toggle_button_get_active (self->light_toggle))
+        set_color_scheme (self, G_DESKTOP_COLOR_SCHEME_PREFER_LIGHT);
 }
 
 static void
@@ -268,6 +293,7 @@ update_preview (CcBackgroundPanel *self)
 
     current_background = self->current_background;
     cc_background_preview_set_item (self->default_preview, current_background);
+    cc_background_preview_set_item (self->light_preview, current_background);
     cc_background_preview_set_item (self->dark_preview, current_background);
 }
 
@@ -464,6 +490,19 @@ cc_background_panel_class_init (CcBackgroundPanelClass *klass)
     gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, dark_preview);
     gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, default_toggle);
     gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, dark_toggle);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, light_preview);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, light_toggle);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, wallpaper_fit_row);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, cursor_theme_row);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, icon_theme_row);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, gtk_theme_row);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, interface_font_button);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, document_font_button);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, monospace_font_button);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, font_scale_row);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, font_hinting_row);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, font_antialiasing_row);
+    gtk_widget_class_bind_template_child (widget_class, CcBackgroundPanel, window_decorations_group);
 
     gtk_widget_class_bind_template_callback (widget_class, on_color_scheme_toggle_active_cb);
     gtk_widget_class_bind_template_callback (widget_class, on_chooser_background_chosen_cb);
@@ -475,6 +514,53 @@ on_settings_changed (CcBackgroundPanel *self)
 {
     reload_current_bg (self);
     update_preview (self);
+}
+
+static const CcSettingOption wallpaper_fits[] = {
+    { "none", N_("No Picture") },
+    { "wallpaper", N_("Tile") },
+    { "centered", N_("Center") },
+    { "scaled", N_("Fit") },
+    { "stretched", N_("Stretch") },
+    { "zoom", N_("Fill") },
+    { "spanned", N_("Span Displays") },
+    { NULL, NULL }
+};
+
+static const CcSettingOption font_hinting[] = {
+    { "none", N_("None") },
+    { "slight", N_("Slight") },
+    { "medium", N_("Medium") },
+    { "full", N_("Full") },
+    { NULL, NULL }
+};
+
+static const CcSettingOption font_antialiasing[] = {
+    { "none", N_("None") },
+    { "grayscale", N_("Grayscale") },
+    { "rgba", N_("Subpixel") },
+    { NULL, NULL }
+};
+
+static void
+setup_desktop_preferences (CcBackgroundPanel *self)
+{
+    /* The chooser uses delayed writes. Fit changes should apply immediately. */
+    g_autoptr(GSettings) wallpaper_settings = g_settings_new (WP_PATH_ID);
+    g_autoptr(GSettings) wm_settings = g_settings_new ("org.gnome.desktop.wm.preferences");
+    GSettings *interface = self->interface_settings;
+
+    cc_combo_row_bind_setting (self->wallpaper_fit_row, wallpaper_settings, WP_OPTIONS_KEY, wallpaper_fits);
+    cc_background_bind_theme (self->cursor_theme_row, interface, "cursor-theme", CC_THEME_CURSOR);
+    cc_background_bind_theme (self->icon_theme_row, interface, "icon-theme", CC_THEME_ICON);
+    cc_background_bind_theme (self->gtk_theme_row, interface, "gtk-theme", CC_THEME_GTK);
+    cc_background_bind_font (self->interface_font_button, interface, "font-name");
+    cc_background_bind_font (self->document_font_button, interface, "document-font-name");
+    cc_background_bind_font (self->monospace_font_button, interface, "monospace-font-name");
+    g_settings_bind (interface, "text-scaling-factor", self->font_scale_row, "value", G_SETTINGS_BIND_DEFAULT);
+    cc_combo_row_bind_setting (self->font_hinting_row, interface, "font-hinting", font_hinting);
+    cc_combo_row_bind_setting (self->font_antialiasing_row, interface, "font-antialiasing", font_antialiasing);
+    cc_window_button_layout_add (self->window_decorations_group, wm_settings);
 }
 
 static void
@@ -493,6 +579,7 @@ cc_background_panel_init (CcBackgroundPanel *self)
     g_settings_delay (self->lock_settings);
 
     self->interface_settings = g_settings_new (INTERFACE_PATH_ID);
+    setup_desktop_preferences (self);
 
     /* Load the background */
     reload_current_bg (self);
@@ -503,6 +590,9 @@ cc_background_panel_init (CcBackgroundPanel *self)
 
     /* Interface settings */
     reload_color_scheme (self);
+    g_settings_bind_writable (self->interface_settings, INTERFACE_COLOR_SCHEME_KEY, self->default_toggle, "sensitive", FALSE);
+    g_settings_bind_writable (self->interface_settings, INTERFACE_COLOR_SCHEME_KEY, self->light_toggle, "sensitive", FALSE);
+    g_settings_bind_writable (self->interface_settings, INTERFACE_COLOR_SCHEME_KEY, self->dark_toggle, "sensitive", FALSE);
     setup_accent_color_toggles (self);
 
     g_signal_connect_object (self->interface_settings, "changed::" INTERFACE_COLOR_SCHEME_KEY,

@@ -31,12 +31,12 @@ template $CcBackgroundPanel: $CcPanel {
               focusable: false;
 
               Adw.Clamp {
-                maximum-size: 400;
+                maximum-size: 525;
                 tightening-threshold: 300;
 
                 Grid {
                   column-homogeneous: true;
-                  column-spacing: 24;
+                  column-spacing: 12;
                   row-spacing: 12;
                   margin-start: 12;
                   margin-end: 12;
@@ -76,6 +76,41 @@ template $CcBackgroundPanel: $CcPanel {
                     }
                   }
 
+                  ToggleButton light_toggle {
+                    group: default_toggle;
+
+                    accessibility {
+                      labelled-by: [
+                        light_label,
+                      ];
+                    }
+
+                    notify::active => $on_color_scheme_toggle_active_cb(template);
+
+                    $CcBackgroundPreview light_preview {
+                      styles ["light-style-preview"]
+                    }
+
+                    styles [
+                      "background-preview-button",
+                    ]
+
+                    layout {
+                      column: 1;
+                      row: 0;
+                    }
+                  }
+
+                  Label light_label {
+                    label: _("_Light");
+                    use-underline: true;
+                    mnemonic-widget: light_toggle;
+
+                    layout {
+                      column: 1;
+                      row: 1;
+                    }
+                  }
                   ToggleButton dark_toggle {
                     group: default_toggle;
 
@@ -96,7 +131,7 @@ template $CcBackgroundPanel: $CcPanel {
                     ]
 
                     layout {
-                      column: 1;
+                      column: 2;
                       row: 0;
                     }
                   }
@@ -107,7 +142,7 @@ template $CcBackgroundPanel: $CcPanel {
                     mnemonic-widget: dark_toggle;
 
                     layout {
-                      column: 1;
+                      column: 2;
                       row: 1;
                     }
                   }
@@ -134,6 +169,90 @@ template $CcBackgroundPanel: $CcPanel {
           }
 
           Adw.PreferencesGroup {
+            title: _("Themes");
+
+            Adw.ComboRow cursor_theme_row {
+              title: _("Cursor Theme");
+            }
+
+            Adw.ComboRow icon_theme_row {
+              title: _("Icon Theme");
+            }
+
+            Adw.ComboRow gtk_theme_row {
+              title: _("GTK 3/4 Theme");
+              subtitle: _("Some applications may ignore this setting");
+            }
+          }
+
+          Adw.PreferencesGroup {
+            title: _("Fonts");
+
+            Adw.ActionRow {
+              title: _("Interface Font");
+
+              activatable-widget: interface_font_button;
+
+              [suffix]
+              FontDialogButton interface_font_button {
+                valign: center;
+              }
+            }
+
+            Adw.ActionRow {
+              title: _("Document Font");
+
+              activatable-widget: document_font_button;
+
+              [suffix]
+              FontDialogButton document_font_button {
+                valign: center;
+              }
+            }
+
+            Adw.ActionRow {
+              title: _("Monospace Font");
+
+              activatable-widget: monospace_font_button;
+
+              [suffix]
+              FontDialogButton monospace_font_button {
+                valign: center;
+              }
+            }
+            Adw.SpinRow font_scale_row {
+              title: _("Scale Factor");
+              subtitle: _("Adjust text size across the desktop");
+              digits: 2;
+              adjustment: Adjustment {
+                lower: 0.5;
+                upper: 3;
+                step-increment: 0.01;
+                page-increment: 0.25;
+              };
+            }
+          }
+
+          Adw.PreferencesGroup {
+            title: _("Text Rendering");
+
+            Adw.ComboRow font_hinting_row {
+              title: _("Font Hinting");
+              subtitle: _("Adjust text shapes for clarity at small sizes");
+            }
+
+            Adw.ComboRow font_antialiasing_row {
+              title: _("Font Antialiasing");
+              subtitle: _("Smooth the edges of letters");
+            }
+          }
+
+          Adw.PreferencesGroup window_decorations_group {
+            title: _("Window Decorations");
+            description: _("Select a button in the header bar to move or hide it.");
+          }
+
+          Adw.PreferencesGroup {
             title: _("Background");
 
             header-suffix: Button {
@@ -150,7 +269,13 @@ template $CcBackgroundPanel: $CcPanel {
               ]
             };
 
+            Adw.ComboRow wallpaper_fit_row {
+              title: _("Wallpaper Fit");
+            }
+
             Adw.Bin {
+              margin-top: 12;
+
               styles [
                 "card",
               ]

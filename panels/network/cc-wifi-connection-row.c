@@ -28,6 +28,7 @@ struct _CcWifiConnectionRow {
     gboolean checkable;
     gboolean forgettable;
     gboolean checked;
+    gboolean activatable;
 
     NMDeviceWifi *device;
     GPtrArray *aps;
@@ -40,7 +41,8 @@ struct _CcWifiConnectionRow {
     GtkButton *options_button;
     GtkButton *forget_button;
     GtkButton *qr_code_button;
-    GtkImage *strength_icon;
+    GtkLevelBar *strength_bar;
+    GtkImage *saved_icon;
 };
 
 enum {
@@ -150,6 +152,8 @@ update_ui (CcWifiConnectionRow *self)
     NMActiveConnection *active_connection = NULL;
     gboolean active;
     gboolean connecting;
+    gboolean saved;
+    g_autofree char *signal_description = NULL;
     NMAccessPointSecurity security = NM_AP_SEC_UNKNOWN;
     NMAccessPoint *best_ap;
     guint8 strength = 0;
@@ -219,8 +223,17 @@ update_ui (CcWifiConnectionRow *self)
         strength = nm_access_point_get_strength (best_ap);
     }
 
+    saved = NM_IS_REMOTE_CONNECTION (self->connection) &&
+            !nm_remote_connection_get_unsaved (NM_REMOTE_CONNECTION (self->connection));
+    gtk_widget_set_visible (GTK_WIDGET (self->saved_icon), saved);
+    if (saved)
+        gtk_widget_add_css_class (GTK_WIDGET (self), "saved-wifi-network");
+    else
+        gtk_widget_remove_css_class (GTK_WIDGET (self), "saved-wifi-network");
+    gtk_list_box_row_set_activatable (GTK_LIST_BOX_ROW (self), self->activatable && best_ap != NULL);
     gtk_widget_set_visible (GTK_WIDGET (self->connecting_spinner), connecting);
-    adw_action_row_set_subtitle (ADW_ACTION_ROW (self), active ? _("Connected") : "");
+    adw_action_row_set_subtitle (ADW_ACTION_ROW (self),
+                                active ? _("Connected") : saved && !best_ap && !connecting ? _("Not in range") : "");
     gtk_widget_set_visible (GTK_WIDGET (self->options_button), active || connecting || self->known_connection);
     gtk_widget_set_visible (GTK_WIDGET (self->qr_code_button),
                             (active || self->known_connection) && is_qr_code_supported (self->connection));
@@ -245,32 +258,12 @@ update_ui (CcWifiConnectionRow *self)
         gtk_widget_set_child_visible (GTK_WIDGET (self->encrypted_icon), FALSE);
     }
 
-    if (best_ap) {
-        g_autofree char *description = NULL;
-        gchar *icon_name;
-
-        if (strength < 20)
-            icon_name = "network-wireless-signal-none-symbolic";
-        else if (strength < 40)
-            icon_name = "network-wireless-signal-weak-symbolic";
-        else if (strength < 50)
-            icon_name = "network-wireless-signal-ok-symbolic";
-        else if (strength < 80)
-            icon_name = "network-wireless-signal-good-symbolic";
-        else
-            icon_name = "network-wireless-signal-excellent-symbolic";
-
-        g_object_set (self->strength_icon, "icon-name", icon_name, NULL);
-        gtk_widget_set_child_visible (GTK_WIDGET (self->strength_icon), TRUE);
-
-        description = g_strdup_printf (_("Signal strength %d%%"), strength);
-        gtk_widget_set_tooltip_text (GTK_WIDGET (self->strength_icon), description);
-        gtk_accessible_update_property (GTK_ACCESSIBLE (self->strength_icon), GTK_ACCESSIBLE_PROPERTY_DESCRIPTION,
-                                        description, -1);
-    } else {
-        gtk_widget_set_child_visible (GTK_WIDGET (self->strength_icon), FALSE);
-        gtk_accessible_reset_property (GTK_ACCESSIBLE (self->strength_icon), GTK_ACCESSIBLE_PROPERTY_DESCRIPTION);
-    }
+    gtk_level_bar_set_value (self->strength_bar, (strength + 19) / 20);
+    signal_description = best_ap ? g_strdup_printf (_("Signal strength %u%%"), (guint) strength) :
+                                   g_strdup (_("Signal unavailable"));
+    gtk_widget_set_tooltip_text (GTK_WIDGET (self->strength_bar), signal_description);
+    gtk_accessible_update_property (GTK_ACCESSIBLE (self->strength_bar), GTK_ACCESSIBLE_PROPERTY_DESCRIPTION,
+                                    signal_description, -1);
 }
 
 static void
@@ -279,6 +272,10 @@ cc_wifi_connection_row_constructed (GObject *object)
     CcWifiConnectionRow *self = CC_WIFI_CONNECTION_ROW (object);
 
     G_OBJECT_CLASS (cc_wifi_connection_row_parent_class)->constructed (object);
+
+    if (NM_IS_REMOTE_CONNECTION (self->connection))
+        g_signal_connect_object (self->connection, "notify::unsaved",
+                                 G_CALLBACK (cc_wifi_connection_row_update), self, G_CONNECT_SWAPPED);
 
     /* Reparent the label into the checkbox */
     gtk_widget_set_visible (GTK_WIDGET (self->checkbutton), self->checkable);
@@ -413,7 +410,8 @@ cc_wifi_connection_row_class_init (CcWifiConnectionRowClass *klass)
     gtk_widget_class_bind_template_child (widget_class, CcWifiConnectionRow, options_button);
     gtk_widget_class_bind_template_child (widget_class, CcWifiConnectionRow, forget_button);
     gtk_widget_class_bind_template_child (widget_class, CcWifiConnectionRow, qr_code_button);
-    gtk_widget_class_bind_template_child (widget_class, CcWifiConnectionRow, strength_icon);
+    gtk_widget_class_bind_template_child (widget_class, CcWifiConnectionRow, strength_bar);
+    gtk_widget_class_bind_template_child (widget_class, CcWifiConnectionRow, saved_icon);
 
     gtk_widget_class_bind_template_callback (widget_class, configure_clicked_cb);
     gtk_widget_class_bind_template_callback (widget_class, forget_clicked_cb);
@@ -476,16 +474,21 @@ cc_wifi_connection_row_init (CcWifiConnectionRow *self)
                             G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
 
     gtk_accessible_update_relation (GTK_ACCESSIBLE (self), GTK_ACCESSIBLE_RELATION_DESCRIBED_BY, self->encrypted_icon,
-                                    self->strength_icon, NULL, -1);
+                                    self->strength_bar, self->saved_icon, NULL, -1);
 }
 
 CcWifiConnectionRow *
 cc_wifi_connection_row_new (NMDeviceWifi *device, NMConnection *connection, GPtrArray *aps, gboolean checkable,
                             gboolean known_connection, gboolean forgettable, gboolean activatable)
 {
-    return g_object_new (CC_TYPE_WIFI_CONNECTION_ROW, "device", device, "connection", connection, "aps", aps,
-                         "checkable", checkable, "known-connection", known_connection, "forgettable", forgettable,
-                         "activatable", activatable, NULL);
+    CcWifiConnectionRow *row;
+
+    row = g_object_new (CC_TYPE_WIFI_CONNECTION_ROW, "device", device, "connection", connection, "aps", aps,
+                        "checkable", checkable, "known-connection", known_connection, "forgettable", forgettable,
+                        NULL);
+    row->activatable = activatable;
+    gtk_list_box_row_set_activatable (GTK_LIST_BOX_ROW (row), activatable && row->aps->len > 0);
+    return row;
 }
 
 gboolean
@@ -587,7 +590,7 @@ cc_wifi_connection_row_add_access_point (CcWifiConnectionRow *self, NMAccessPoin
     g_return_if_fail (CC_WIFI_CONNECTION_ROW (self));
 
     g_ptr_array_add (self->aps, g_object_ref (ap));
-    update_ui (self);
+    cc_wifi_connection_row_update (self);
 }
 
 gboolean
@@ -602,7 +605,7 @@ cc_wifi_connection_row_remove_access_point (CcWifiConnectionRow *self, NMAccessP
     /* Object might be invalid; this is alright if it is deleted right away */
     if (self->aps->len > 0 || self->connection) {
         g_object_notify_by_pspec (G_OBJECT (self), props[PROP_APS]);
-        update_ui (self);
+        cc_wifi_connection_row_update (self);
     }
 
     return self->aps->len == 0;

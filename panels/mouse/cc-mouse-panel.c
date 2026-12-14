@@ -30,6 +30,7 @@
 #include "shell/cc-window.h"
 
 #include "cc-mouse-panel.h"
+#include "cc-ui-util.h"
 #include "cc-mouse-resources.h"
 #include "cc-mouse-test.h"
 #include "gsd-device-manager.h"
@@ -37,6 +38,9 @@
 
 struct _CcMousePanel {
     CcPanel parent_instance;
+
+    AdwSwitchRow *primary_paste_row;
+    AdwSwitchRow *secondary_resize_row;
 
     GtkSwitch *mouse_accel_switch;
     AdwPreferencesGroup *mouse_group;
@@ -403,6 +407,12 @@ cc_mouse_panel_init (CcMousePanel *self)
 
     gtk_widget_init_template (GTK_WIDGET (self));
 
+    cc_settings_bind_if_available ("org.gnome.desktop.interface", "gtk-enable-primary-paste",
+                                   self->primary_paste_row, "active");
+    cc_settings_bind_if_available ("org.gnome.desktop.wm.preferences", "resize-with-right-button",
+                                   self->secondary_resize_row, "active");
+
+
     self->mouse_settings = g_settings_new ("org.gnome.desktop.peripherals.mouse");
     self->touchpad_settings = g_settings_new ("org.gnome.desktop.peripherals.touchpad");
     self->pointingstick_settings = g_settings_new ("org.gnome.desktop.peripherals.pointingstick");
@@ -438,6 +448,8 @@ cc_mouse_panel_class_init (CcMousePanelClass *klass)
 
     gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/control-center/mouse/cc-mouse-panel.ui");
 
+    gtk_widget_class_bind_template_child (widget_class, CcMousePanel, primary_paste_row);
+    gtk_widget_class_bind_template_child (widget_class, CcMousePanel, secondary_resize_row);
     gtk_widget_class_bind_template_child (widget_class, CcMousePanel, mouse_accel_switch);
     gtk_widget_class_bind_template_child (widget_class, CcMousePanel, mouse_group);
     gtk_widget_class_bind_template_child (widget_class, CcMousePanel, mouse_scroll_direction_row);

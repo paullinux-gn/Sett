@@ -32,10 +32,9 @@
 #include "shell/cc-object-storage.h"
 
 struct _CcNightLightPage {
-    AdwBin parent;
+    AdwPreferencesGroup parent;
 
     AdwViewStack *main_stack;
-    GtkWidget *night_light_settings;
     GtkWidget *box_manual;
     GtkButton *button_from_am;
     GtkButton *button_from_pm;
@@ -73,7 +72,7 @@ struct _CcNightLightPage {
     CcDisplayConfigManager *config_manager;
 };
 
-G_DEFINE_FINAL_TYPE (CcNightLightPage, cc_night_light_page, ADW_TYPE_BIN);
+G_DEFINE_FINAL_TYPE (CcNightLightPage, cc_night_light_page, ADW_TYPE_PREFERENCES_GROUP);
 
 #define CLOCK_SCHEMA "org.gnome.desktop.interface"
 #define DISPLAY_SCHEMA "org.gnome.settings-daemon.plugins.color"
@@ -542,7 +541,6 @@ cc_night_light_page_class_init (CcNightLightPageClass *klass)
     gtk_widget_class_bind_template_child (widget_class, CcNightLightPage, adjustment_to_hours);
     gtk_widget_class_bind_template_child (widget_class, CcNightLightPage, adjustment_to_minutes);
     gtk_widget_class_bind_template_child (widget_class, CcNightLightPage, adjustment_color_temperature);
-    gtk_widget_class_bind_template_child (widget_class, CcNightLightPage, night_light_settings);
     gtk_widget_class_bind_template_child (widget_class, CcNightLightPage, box_manual);
     gtk_widget_class_bind_template_child (widget_class, CcNightLightPage, button_from_am);
     gtk_widget_class_bind_template_child (widget_class, CcNightLightPage, button_from_pm);
@@ -631,10 +629,4 @@ cc_night_light_page_init (CcNightLightPage *self)
                              G_CONNECT_SWAPPED);
 
     dialog_update_state (self);
-}
-
-CcNightLightPage *
-cc_night_light_page_new (void)
-{
-    return g_object_new (CC_TYPE_NIGHT_LIGHT_PAGE, NULL);
 }

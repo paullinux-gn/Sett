@@ -18,13 +18,24 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
+#include <glib/gi18n.h>
+
 #include "cc-multitasking-panel.h"
+#include "cc-ui-util.h"
 
 #include "cc-illustrated-row.h"
 #include "cc-multitasking-resources.h"
 
 struct _CcMultitaskingPanel {
     CcPanel parent_instance;
+
+    AdwSwitchRow *center_windows_row;
+    AdwSwitchRow *attach_dialogs_row;
+    AdwSwitchRow *auto_raise_row;
+    AdwComboRow *focus_mode_row;
+    AdwComboRow *double_click_row;
+    AdwComboRow *middle_click_row;
+    AdwComboRow *secondary_click_row;
 
     GSettings *interface_settings;
     GSettings *mutter_settings;
@@ -124,6 +135,13 @@ cc_multitasking_panel_class_init (CcMultitaskingPanelClass *klass)
     gtk_widget_class_set_template_from_resource (widget_class,
                                                  "/org/gnome/control-center/multitasking/cc-multitasking-panel.ui");
 
+    gtk_widget_class_bind_template_child (widget_class, CcMultitaskingPanel, center_windows_row);
+    gtk_widget_class_bind_template_child (widget_class, CcMultitaskingPanel, attach_dialogs_row);
+    gtk_widget_class_bind_template_child (widget_class, CcMultitaskingPanel, auto_raise_row);
+    gtk_widget_class_bind_template_child (widget_class, CcMultitaskingPanel, focus_mode_row);
+    gtk_widget_class_bind_template_child (widget_class, CcMultitaskingPanel, double_click_row);
+    gtk_widget_class_bind_template_child (widget_class, CcMultitaskingPanel, middle_click_row);
+    gtk_widget_class_bind_template_child (widget_class, CcMultitaskingPanel, secondary_click_row);
     gtk_widget_class_bind_template_child (widget_class, CcMultitaskingPanel, active_screen_edges_row);
     gtk_widget_class_bind_template_child (widget_class, CcMultitaskingPanel, active_screen_edges_switch);
     gtk_widget_class_bind_template_child (widget_class, CcMultitaskingPanel, all_workspaces_radio);
@@ -142,6 +160,25 @@ cc_multitasking_panel_class_init (CcMultitaskingPanelClass *klass)
     gtk_widget_class_bind_template_callback (widget_class, fixed_workspaces_changed_cb);
 }
 
+static const CcSettingOption focus_modes[] = {
+    { "click", N_("Click to Focus") },
+    { "sloppy", N_("Focus on Hover") },
+    { "mouse", N_("Focus Only While Hovering") },
+    { NULL, NULL }
+};
+
+static const CcSettingOption titlebar_actions[] = {
+    { "none", N_("Do Nothing") },
+    { "toggle-maximize", N_("Toggle Maximized") },
+    { "toggle-maximize-horizontally", N_("Toggle Horizontally Maximized") },
+    { "toggle-maximize-vertically", N_("Toggle Vertically Maximized") },
+    { "minimize", N_("Minimize") },
+    { "lower", N_("Lower") },
+    { "menu", N_("Show Window Menu") },
+    { "toggle-shade", N_("Toggle Rolled Up") },
+    { NULL, NULL }
+};
+
 static void
 cc_multitasking_panel_init (CcMultitaskingPanel *self)
 {
@@ -149,11 +186,18 @@ cc_multitasking_panel_init (CcMultitaskingPanel *self)
 
     gtk_widget_init_template (GTK_WIDGET (self));
 
+
+
+
     self->interface_settings = g_settings_new ("org.gnome.desktop.interface");
     g_settings_bind (self->interface_settings, "enable-hot-corners", self->hot_corner_switch, "active",
                      G_SETTINGS_BIND_DEFAULT);
 
     self->mutter_settings = g_settings_new ("org.gnome.mutter");
+    g_settings_bind (self->mutter_settings, "center-new-windows", self->center_windows_row,
+                     "active", G_SETTINGS_BIND_DEFAULT);
+    g_settings_bind (self->mutter_settings, "attach-modal-dialogs", self->attach_dialogs_row,
+                     "active", G_SETTINGS_BIND_DEFAULT);
 
     if (g_settings_get_boolean (self->mutter_settings, "workspaces-only-on-primary"))
         gtk_check_button_set_active (self->workspaces_primary_display_radio, TRUE);
@@ -174,6 +218,11 @@ cc_multitasking_panel_init (CcMultitaskingPanel *self)
                      G_SETTINGS_BIND_DEFAULT);
 
     self->wm_settings = g_settings_new ("org.gnome.desktop.wm.preferences");
+    cc_combo_row_bind_setting (self->focus_mode_row, self->wm_settings, "focus-mode", focus_modes);
+    g_settings_bind (self->wm_settings, "auto-raise", self->auto_raise_row, "active", G_SETTINGS_BIND_DEFAULT);
+    cc_combo_row_bind_setting (self->double_click_row, self->wm_settings, "action-double-click-titlebar", titlebar_actions);
+    cc_combo_row_bind_setting (self->middle_click_row, self->wm_settings, "action-middle-click-titlebar", titlebar_actions);
+    cc_combo_row_bind_setting (self->secondary_click_row, self->wm_settings, "action-right-click-titlebar", titlebar_actions);
     g_settings_bind (self->wm_settings, "num-workspaces", self->number_of_workspaces_spin_row, "value",
                      G_SETTINGS_BIND_DEFAULT | G_SETTINGS_BIND_NO_SENSITIVITY);
 

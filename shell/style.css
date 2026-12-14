@@ -47,7 +47,7 @@ background-preview .window {
   --sidebar-border-color: rgb(0 0 0 / 7%);
 }
 
-background-preview .window.dark {
+background-preview:not(.light-style-preview) .window.dark {
   --window-bg-color: #242424;
   --headerbar-bg-color: #303030;
   --headerbar-shade-color: rgb(0 0 0 / 36%);
@@ -512,20 +512,69 @@ image.symbolic-circular {
   font-weight: 600;
 }
 
-/* Battery levels */
-levelbar block.warning-battery-offset {
+/* Battery charge keeps the same color at each position as the level changes. */
+levelbar.sett-battery-level.horizontal.discrete > trough > block {
+  min-width: 4px;
+  min-height: 12px;
+  border-radius: 2px;
+}
+
+levelbar.sett-battery-level.horizontal.discrete > trough > block.filled {
+  background-color: var(--sett-battery-block-color);
+}
+
+.sett-battery-level:dir(ltr) block:nth-child(1),
+.sett-battery-level:dir(rtl) block:nth-child(20) { --sett-battery-block-color: #e01b24; }
+.sett-battery-level:dir(ltr) block:nth-child(2),
+.sett-battery-level:dir(rtl) block:nth-child(19) { --sett-battery-block-color: #e32922; }
+.sett-battery-level:dir(ltr) block:nth-child(3),
+.sett-battery-level:dir(rtl) block:nth-child(18) { --sett-battery-block-color: #e6371f; }
+.sett-battery-level:dir(ltr) block:nth-child(4),
+.sett-battery-level:dir(rtl) block:nth-child(17) { --sett-battery-block-color: #e9461c; }
+.sett-battery-level:dir(ltr) block:nth-child(5),
+.sett-battery-level:dir(rtl) block:nth-child(16) { --sett-battery-block-color: #eb5519; }
+.sett-battery-level:dir(ltr) block:nth-child(6),
+.sett-battery-level:dir(rtl) block:nth-child(15) { --sett-battery-block-color: #ee6517; }
+.sett-battery-level:dir(ltr) block:nth-child(7),
+.sett-battery-level:dir(rtl) block:nth-child(14) { --sett-battery-block-color: #f07415; }
+.sett-battery-level:dir(ltr) block:nth-child(8),
+.sett-battery-level:dir(rtl) block:nth-child(13) { --sett-battery-block-color: #f28413; }
+.sett-battery-level:dir(ltr) block:nth-child(9),
+.sett-battery-level:dir(rtl) block:nth-child(12) { --sett-battery-block-color: #f49411; }
+.sett-battery-level:dir(ltr) block:nth-child(10),
+.sett-battery-level:dir(rtl) block:nth-child(11) { --sett-battery-block-color: #f5a40f; }
+.sett-battery-level:dir(ltr) block:nth-child(11),
+.sett-battery-level:dir(rtl) block:nth-child(10) { --sett-battery-block-color: #edaf12; }
+.sett-battery-level:dir(ltr) block:nth-child(12),
+.sett-battery-level:dir(rtl) block:nth-child(9) { --sett-battery-block-color: #dcaf18; }
+.sett-battery-level:dir(ltr) block:nth-child(13),
+.sett-battery-level:dir(rtl) block:nth-child(8) { --sett-battery-block-color: #c8ae20; }
+.sett-battery-level:dir(ltr) block:nth-child(14),
+.sett-battery-level:dir(rtl) block:nth-child(7) { --sett-battery-block-color: #b2ac29; }
+.sett-battery-level:dir(ltr) block:nth-child(15),
+.sett-battery-level:dir(rtl) block:nth-child(6) { --sett-battery-block-color: #9bab30; }
+.sett-battery-level:dir(ltr) block:nth-child(16),
+.sett-battery-level:dir(rtl) block:nth-child(5) { --sett-battery-block-color: #84aa39; }
+.sett-battery-level:dir(ltr) block:nth-child(17),
+.sett-battery-level:dir(rtl) block:nth-child(4) { --sett-battery-block-color: #6ca943; }
+.sett-battery-level:dir(ltr) block:nth-child(18),
+.sett-battery-level:dir(rtl) block:nth-child(3) { --sett-battery-block-color: #55a84d; }
+.sett-battery-level:dir(ltr) block:nth-child(19),
+.sett-battery-level:dir(rtl) block:nth-child(2) { --sett-battery-block-color: #3ca857; }
+.sett-battery-level:dir(ltr) block:nth-child(20),
+.sett-battery-level:dir(rtl) block:nth-child(1) { --sett-battery-block-color: #26a269; }
+
+/* Power Saving switches warn when the feature is off. */
+.sett-power-saving switch:not(:checked) {
   background-color: var(--error-bg-color);
-  border-color: var(--error-bg-color);
 }
 
-levelbar block.low-battery-offset {
-  background-color: var(--warning-bg-color);
-  border-color: var(--warning-bg-color);
+.sett-power-saving switch:not(:checked):hover {
+  background-color: color-mix(in srgb, var(--error-bg-color) 90%, black);
 }
 
-levelbar block.high-battery-offset {
-  background-color: var(--accent-bg-color);
-  border-color: var(--accent-bg-color);
+.sett-power-saving switch:not(:checked):active {
+  background-color: color-mix(in srgb, var(--error-bg-color) 80%, black);
 }
 
 /* Power profiles */
@@ -953,4 +1002,173 @@ box.address-config {
 
 box.route-config {
   margin-top: 24px;
+}
+
+/* Sett window */
+.sett-sidebar-title .title {
+  font-size: 1.25em;
+  font-weight: bold;
+  color: black;
+}
+
+.sett-dark .sett-sidebar-title .title {
+  color: white;
+}
+
+.sett-sidebar .navigation-sidebar {
+  background-color: transparent;
+}
+
+.sett-content-surround {
+  background-color: var(--sidebar-bg-color);
+}
+
+.sett-content-surround:backdrop {
+  background-color: var(--sidebar-backdrop-color);
+}
+
+.sett-content-card {
+  background-color: var(--window-bg-color);
+  color: var(--window-fg-color);
+}
+
+.sett-window:not(.sett-collapsed) .sett-content-card {
+  margin: 8px;
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+}
+
+toolbarview.sett-scroll-under-header > .top-bar {
+  background-color: var(--headerbar-bg-color);
+  color: var(--headerbar-fg-color);
+  box-shadow: 0 1px var(--headerbar-shade-color);
+}
+
+@media (prefers-contrast: no-preference) {
+  toolbarview.sett-scroll-under-header > .top-bar {
+    backdrop-filter: blur(18px);
+    background-color: color-mix(in srgb, var(--headerbar-bg-color) 62%, transparent);
+  }
+}
+
+@media (prefers-contrast: no-preference) {
+  .sett-sidebar .navigation-sidebar > row:selected {
+    background-color: color-mix(in srgb, var(--accent-bg-color) 20%, transparent);
+    color: var(--accent-color);
+  }
+
+  .sett-sidebar .navigation-sidebar > row:selected:hover {
+    background-color: color-mix(in srgb, var(--accent-bg-color) 28%, transparent);
+  }
+
+  .sett-window:not(.sett-collapsed) navigation-split-view > .sidebar-pane {
+    box-shadow: none;
+    border: none;
+  }
+
+  .sett-mixed .sett-content-card {
+    --window-bg-color: #fafafb;
+    --window-fg-color: rgb(0 0 6 / 80%);
+    --view-bg-color: #fff;
+    --view-fg-color: var(--window-fg-color);
+    --headerbar-bg-color: #fff;
+    --headerbar-fg-color: var(--window-fg-color);
+    --headerbar-backdrop-color: var(--window-bg-color);
+    --headerbar-shade-color: rgb(0 0 6 / 12%);
+    --headerbar-darker-shade-color: var(--headerbar-shade-color);
+    --card-bg-color: #fff;
+    --card-fg-color: var(--window-fg-color);
+    --card-shade-color: rgb(0 0 6 / 7%);
+    --shade-color: rgb(0 0 6 / 7%);
+    --active-toggle-bg-color: #fff;
+    --active-toggle-fg-color: var(--window-fg-color);
+    --popover-bg-color: #fff;
+    --popover-fg-color: var(--window-fg-color);
+    --scrollbar-outline-color: #fff;
+    --standalone-color-oklab: min(l, 0.5) a b;
+  }
+
+  window.sett-blur:not(.sett-collapsed) {
+    background-color: transparent;
+  }
+
+  .sett-blur:not(.sett-collapsed) navigation-split-view > .sidebar-pane,
+  .sett-blur:not(.sett-collapsed) .sett-content-surround {
+    backdrop-filter: blur(var(--sett-blur-radius));
+    background-color: color-mix(in srgb, var(--sidebar-bg-color) var(--sett-opacity), transparent);
+  }
+
+  .sett-blur:not(.sett-collapsed) navigation-split-view > .sidebar-pane:backdrop,
+  .sett-blur:not(.sett-collapsed) .sett-content-surround:backdrop {
+    background-color: color-mix(in srgb, var(--sidebar-backdrop-color) var(--sett-opacity), transparent);
+  }
+
+  .sett-blur-menus popover > contents,
+  .sett-blur-menus popover > arrow {
+    backdrop-filter: blur(var(--sett-blur-radius));
+    background-color: color-mix(in srgb, var(--popover-bg-color) var(--sett-opacity), transparent);
+  }
+}
+
+.sett-window-layout-preview {
+  background-color: var(--headerbar-bg-color);
+  color: var(--headerbar-fg-color);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  min-height: 36px;
+  padding: 6px;
+}
+
+/* Wi-Fi networks */
+row.saved-wifi-network {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 7%, transparent);
+}
+
+row.saved-wifi-network.activatable:hover {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 12%, transparent);
+}
+
+row.saved-wifi-network.activatable:active {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 17%, transparent);
+}
+
+levelbar.wifi-strength.horizontal.discrete > trough > block {
+  min-width: 10px;
+  min-height: 7px;
+  border-radius: 2px;
+}
+
+levelbar.wifi-strength.horizontal.discrete > trough > block.filled {
+  background-color: var(--accent-bg-color);
+}
+
+/* The native range retains its focus, keyboard controls and amplification mark. */
+scale.sett-segmented-scale.horizontal > trough,
+scale.sett-segmented-scale.horizontal:hover > trough,
+scale.sett-segmented-scale.horizontal:active > trough {
+  min-height: 14px;
+  background: none;
+  box-shadow: none;
+}
+
+scale.sett-segmented-scale.horizontal > trough > slider {
+  min-width: 13px;
+  min-height: 30px;
+  margin: -8px -3px;
+  border-radius: 99px;
+  transform: none;
+}
+
+scale.sett-segmented-scale.horizontal {
+  --sett-volume-handle-accent: color-mix(in srgb, var(--accent-bg-color) 70%, black);
+}
+
+scale.sett-segmented-scale.horizontal:hover > trough > slider {
+  outline: 1px solid var(--sett-volume-handle-accent);
+  outline-offset: 3px;
+}
+
+scale.sett-segmented-scale.horizontal:active > trough > slider,
+scale.sett-segmented-scale.horizontal > trough > slider:active {
+  background-color: var(--sett-volume-handle-accent);
 }

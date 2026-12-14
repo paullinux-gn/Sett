@@ -219,6 +219,20 @@ cc_panel_loader_load_by_name (CcWindow *window, const gchar *name, const gchar *
 
 #endif /* CC_PANEL_LOADER_NO_GTYPES */
 
+static GDesktopAppInfo *
+load_panel_desktop_info (const char *name)
+{
+    g_autofree char *desktop_name = g_strconcat ("gnome-", name, "-panel.desktop", NULL);
+    g_autofree char *desktop_path = NULL;
+
+    /* The interactive test runner supplies its own desktop entries via XDG_DATA_DIRS. */
+    if (panels_vtable != default_panels)
+        return g_desktop_app_info_new (desktop_name);
+
+    desktop_path = g_build_filename (SETT_PANEL_DIR, desktop_name, NULL);
+    return g_desktop_app_info_new_from_filename (desktop_path);
+}
+
 /**
  * cc_panel_loader_fill_model:
  * @model: a #CcShellModel
@@ -234,12 +248,8 @@ cc_panel_loader_fill_model (CcShellModel *model)
     guint i;
 
     for (i = 0; i < panels_vtable_len; i++) {
-        g_autoptr(GDesktopAppInfo) app = NULL;
-        g_autofree gchar *desktop_name = NULL;
+        g_autoptr(GDesktopAppInfo) app = load_panel_desktop_info (panels_vtable[i].name);
         gint category;
-
-        desktop_name = g_strconcat ("gnome-", panels_vtable[i].name, "-panel.desktop", NULL);
-        app = g_desktop_app_info_new (desktop_name);
 
         if (!app) {
             g_warning ("Ignoring broken panel %s (missing desktop file)", panels_vtable[i].name);
@@ -254,11 +264,7 @@ cc_panel_loader_fill_model (CcShellModel *model)
     }
 
     for (i = 0; i < supages_vtable_len; i++) {
-        g_autoptr(GDesktopAppInfo) app = NULL;
-        g_autofree gchar *desktop_name = NULL;
-
-        desktop_name = g_strconcat ("gnome-", subpages_vtable[i].name, "-panel.desktop", NULL);
-        app = g_desktop_app_info_new (desktop_name);
+        g_autoptr(GDesktopAppInfo) app = load_panel_desktop_info (subpages_vtable[i].name);
 
         if (!app) {
             g_warning ("Ignoring broken panel %s (missing desktop file)", subpages_vtable[i].name);

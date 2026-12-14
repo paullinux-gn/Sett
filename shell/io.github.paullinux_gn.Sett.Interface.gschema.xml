@@ -1,0 +1,30 @@
+<schemalist>
+  <schema id="io.github.paullinux_gn.Sett.Interface" path="/io/github/paullinux_gn/sett/interface/">
+    <key name="color-scheme" type="u">
+      <range min="0" max="3"/>
+      <default>0</default>
+      <summary>Sett color scheme</summary>
+      <description>0 follows the system, 1 is light, 2 is dark, and 3 uses a dark sidebar with light content.</description>
+    </key>
+    <key name="blur-style" type="u">
+      <range min="0" max="4"/>
+      <default>0</default>
+      <summary>Sett blur preset</summary>
+      <description>0 is off, 1 is Subtle, 2 is Glass, 3 is Frosted, and 4 uses the custom opacity and blur strength.</description>
+    </key>
+    <key name="blur-opacity" type="d">
+      <range min="0" max="100"/>
+      <default>78.0</default>
+      <summary>Custom blur surface opacity in percent</summary>
+    </key>
+    <key name="blur-strength" type="d">
+      <range min="0" max="40"/>
+      <default>30.0</default>
+      <summary>Custom backdrop blur radius in pixels</summary>
+    </key>
+    <key name="blur-menus" type="b">
+      <default>false</default>
+      <summary>Apply the selected blur to menus</summary>
+    </key>
+  </schema>
+</schemalist>

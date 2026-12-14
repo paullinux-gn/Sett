@@ -141,6 +141,19 @@ emit_added_in_idle (CcBackgroundXml *xml, GObject *object)
 
 #define NONE "(none)"
 
+static GFile *
+wallpaper_file (const char *content, const char *catalog)
+{
+    g_autofree char *directory = g_path_get_dirname (catalog);
+    const char *host_prefix = "/run/host";
+    const char *base = directory;
+
+    if (g_str_has_prefix (directory, "/run/host/usr/"))
+        base += strlen (host_prefix);
+
+    return g_file_new_for_commandline_arg_and_cwd (content, base);
+}
+
 /* An optional scaled down version of the wallpaper, so that the panel does not
  * have to decode a full sized image just to draw a thumbnail of it. Wallpapers
  * that look the same in both styles can leave out the dark one, in which case
@@ -151,7 +164,7 @@ set_thumbnail_uri (CcBackgroundItem *item, const gchar *property, xmlNode *node,
 {
     gchar *content;
     g_autoptr(GFile) file = NULL;
-    g_autofree gchar *dirname = NULL;
+    g_autoptr(GFile) readable_file = NULL;
     g_autofree gchar *thumbnail_uri = NULL;
 
     if (node->last == NULL || node->last->content == NULL)
@@ -161,13 +174,13 @@ set_thumbnail_uri (CcBackgroundItem *item, const gchar *property, xmlNode *node,
     if (*content == '\0')
         return;
 
-    dirname = g_path_get_dirname (filename);
-    file = g_file_new_for_commandline_arg_and_cwd (content, dirname);
+    file = wallpaper_file (content, filename);
+    readable_file = cc_background_file_for_read (file);
     thumbnail_uri = g_file_get_uri (file);
 
     /* Falling back to the wallpaper itself is only slow, whereas drawing a
      * thumbnail that is not there is an empty tile. */
-    if (g_file_query_exists (file, NULL))
+    if (g_file_query_exists (readable_file, NULL))
         g_object_set (G_OBJECT (item), property, thumbnail_uri, NULL);
     else
         g_debug ("Ignoring missing wallpaper thumbnail '%s'", thumbnail_uri);
@@ -218,11 +231,8 @@ cc_background_xml_load_xml_internal (CcBackgroundXml *xml, const gchar *filename
                         if (strcmp (content, NONE) == 0) {
                             bg_uri = NULL;
                         } else {
-                            g_autoptr(GFile) file = NULL;
-                            g_autofree gchar *dirname = NULL;
+                            g_autoptr(GFile) file = wallpaper_file (content, filename);
 
-                            dirname = g_path_get_dirname (filename);
-                            file = g_file_new_for_commandline_arg_and_cwd (content, dirname);
                             bg_uri = g_file_get_uri (file);
                         }
                         g_object_set (G_OBJECT (item), "uri", bg_uri, NULL);
@@ -237,11 +247,8 @@ cc_background_xml_load_xml_internal (CcBackgroundXml *xml, const gchar *filename
                         if (strcmp (content, NONE) == 0) {
                             bg_uri_dark = NULL;
                         } else {
-                            g_autoptr(GFile) file = NULL;
-                            g_autofree gchar *dirname = NULL;
+                            g_autoptr(GFile) file = wallpaper_file (content, filename);
 
-                            dirname = g_path_get_dirname (filename);
-                            file = g_file_new_for_commandline_arg_and_cwd (content, dirname);
                             bg_uri_dark = g_file_get_uri (file);
                         }
                         g_object_set (G_OBJECT (item), "uri-dark", bg_uri_dark, NULL);
@@ -319,10 +326,10 @@ cc_background_xml_load_xml_internal (CcBackgroundXml *xml, const gchar *filename
 
                 uri = cc_background_item_get_uri (item);
                 if (uri != NULL) {
-                    g_autoptr(GFile) file = NULL;
+                    g_autoptr(GFile) file = g_file_new_for_uri (uri);
+                    g_autoptr(GFile) readable_file = cc_background_file_for_read (file);
 
-                    file = g_file_new_for_uri (uri);
-                    if (g_file_query_exists (file, NULL) == FALSE) {
+                    if (g_file_query_exists (readable_file, NULL) == FALSE) {
                         g_clear_pointer (&cname, g_free);
                         g_clear_object (&item);
                         continue;
@@ -445,6 +452,11 @@ cc_background_xml_load_list (CcBackgroundXml *data, gboolean in_thread)
         g_autofree gchar *sdatadir = NULL;
         sdatadir = g_build_filename (system_data_dirs[i], "gnome-background-properties", NULL);
         cc_background_xml_load_from_dir (sdatadir, data, in_thread);
+    }
+
+    if (g_file_test ("/.flatpak-info", G_FILE_TEST_EXISTS)) {
+        cc_background_xml_load_from_dir ("/run/host/usr/local/share/gnome-background-properties", data, in_thread);
+        cc_background_xml_load_from_dir ("/run/host/usr/share/gnome-background-properties", data, in_thread);
     }
 }
 

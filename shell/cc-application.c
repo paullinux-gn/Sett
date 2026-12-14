@@ -131,7 +131,7 @@ launch_panel_activated (GSimpleAction *action, GVariant *parameter, gpointer use
 
     g_variant_get (parameter, "(&s@av)", &panel_id, &parameters);
 
-    g_debug ("gnome-control-center: 'launch-panel' activated for panel '%s' with %" G_GSIZE_FORMAT " arguments",
+    g_debug ("Sett: 'launch-panel' activated for panel '%s' with %" G_GSIZE_FORMAT " arguments",
              panel_id, g_variant_n_children (parameters));
 
     g_application_activate (G_APPLICATION (self));
@@ -190,7 +190,7 @@ cc_application_handle_local_options (GApplication *application, GVariantDict *op
     }
 
     if (!is_supported_desktop ()) {
-        g_printerr ("Running gnome-control-center is only supported under GNOME and Unity, exiting\n");
+        g_printerr ("Sett requires a GNOME desktop session\n");
         return 1;
     }
 
@@ -341,7 +341,8 @@ cc_application_init (CcApplication *self)
 GtkApplication *
 cc_application_new (void)
 {
-    return g_object_new (CC_TYPE_APPLICATION, "application-id", APPLICATION_ID, "flags",
+    return g_object_new (CC_TYPE_APPLICATION, "application-id", APPLICATION_ID,
+                         "resource-base-path", "/org/gnome/Settings", "flags",
                          G_APPLICATION_HANDLES_COMMAND_LINE, NULL);
 }
 

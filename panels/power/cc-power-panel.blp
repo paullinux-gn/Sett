@@ -121,19 +121,26 @@ template $CcPowerPanel: $CcPanel {
               visible: false;
               title: _("Power Mode");
 
-              ListBox power_profile_listbox {
-                selection-mode: none;
-                keynav-failed => $cc_util_keynav_propagate_vertical();
+              Box {
+                orientation: vertical;
+                spacing: 8;
 
-                accessibility {
-                  labelled-by: [
-                    power_profile_section,
-                  ];
+                Adw.ToggleGroup power_profile_toggles {
+                  homogeneous: true;
+                  can-shrink: true;
+                  notify::active-name => $power_profile_toggled_cb(template);
+
+                  accessibility {
+                    labelled-by: [power_profile_section];
+                    described-by: [power_profile_description];
+                  }
                 }
 
-                styles [
-                  "boxed-list",
-                ]
+                Label power_profile_description {
+                  wrap: true;
+                  xalign: 0;
+                  styles ["dim-label"]
+                }
               }
 
               ListBox power_profile_info_listbox {
@@ -166,6 +173,13 @@ template $CcPowerPanel: $CcPanel {
                 use-underline: true;
               }
             }
+            Adw.PreferencesGroup lock_screen_group {
+              title: _("Lock Screen");
+
+              Adw.SwitchRow lock_screen_power_row {
+                title: _("Show Power Buttons on the Lock Screen");
+              }
+            }
           };
         }
 
@@ -176,6 +190,8 @@ template $CcPowerPanel: $CcPanel {
 
           child: Adw.PreferencesPage power_saving_page {
             Adw.PreferencesGroup power_saving_group {
+              styles ["sett-power-saving"]
+
               Adw.SwitchRow als_row {
                 title: _("A_utomatic Screen Brightness");
                 subtitle: _("Adjust screen brightness to the surrounding light");
@@ -201,6 +217,8 @@ template $CcPowerPanel: $CcPanel {
             }
 
             Adw.PreferencesGroup blank_screen_group {
+              styles ["sett-power-saving"]
+
               Adw.SwitchRow blank_screen_switch_row {
                 title: _("Automatic Screen _Blank");
                 subtitle: _("Turn the screen off after a period of inactivity");
@@ -208,16 +226,63 @@ template $CcPowerPanel: $CcPanel {
                 notify::active => $blank_screen_switch_cb(template);
               }
 
-              $CcNumberRow blank_screen_delay_row {
-                title: _("D_elay");
-                use-underline: true;
+              Adw.PreferencesRow {
+                title: _("Delay");
+                activatable: false;
                 sensitive: bind blank_screen_switch_row.active;
-                values: "[60, 120, 180, 240, 300, 480, 600, 720, 900]";
-                value-type: seconds;
+
+                Box {
+                  orientation: vertical;
+                  margin-start: 12;
+                  margin-end: 12;
+                  margin-top: 12;
+                  margin-bottom: 12;
+                  spacing: 4;
+
+                  Box {
+                    Label {
+                      label: _("D_elay");
+                      use-underline: true;
+                      mnemonic-widget: blank_screen_delay_scale;
+                      hexpand: true;
+                      xalign: 0;
+                    }
+
+                    Label blank_screen_delay_value {
+                      styles ["dim-label"]
+                    }
+                  }
+
+                  $CcSegmentedScale blank_screen_delay_scale {
+                    stepped: true;
+                    round-digits: 0;
+                    value-changed => $blank_screen_delay_changed_cb(template);
+
+                    adjustment: Adjustment {
+                      lower: 1;
+                      upper: 15;
+                      step-increment: 1;
+                      page-increment: 5;
+                      value: 5;
+                    };
+
+                    accessibility {
+                      label: _("Automatic Screen Blank Delay");
+                      description: _("From 1 to 15 minutes");
+                    }
+
+                    marks [
+                      mark (1, bottom, _("1 min")),
+                      mark (15, bottom, _("15 min")),
+                    ]
+                  }
+                }
               }
             }
 
             Adw.PreferencesGroup suspend_on_battery_group {
+              styles ["sett-power-saving"]
+
               title: _("Automatic Suspend");
               visible: false;
 
@@ -227,15 +292,62 @@ template $CcPowerPanel: $CcPanel {
                 notify::active => $update_suspend_notice_visibility(template);
               }
 
-              $CcNumberRow suspend_on_battery_delay_row {
+              Adw.PreferencesRow {
+                title: _("Delay");
+                activatable: false;
                 sensitive: bind suspend_on_battery_switch_row.active;
-                title: _("De_lay");
-                use-underline: true;
-                value-type: seconds;
+
+                Box {
+                  orientation: vertical;
+                  margin-start: 12;
+                  margin-end: 12;
+                  margin-top: 12;
+                  margin-bottom: 12;
+                  spacing: 4;
+
+                  Box {
+                    Label {
+                      label: _("D_elay");
+                      use-underline: true;
+                      mnemonic-widget: suspend_on_battery_delay_scale;
+                      hexpand: true;
+                      xalign: 0;
+                    }
+
+                    Label suspend_on_battery_delay_value {
+                      styles ["dim-label"]
+                    }
+                  }
+
+                  $CcSegmentedScale suspend_on_battery_delay_scale {
+                    stepped: true;
+                    round-digits: 0;
+
+                    adjustment: Adjustment {
+                      lower: 1;
+                      upper: 12;
+                      step-increment: 1;
+                      page-increment: 3;
+                      value: 3;
+                    };
+
+                    accessibility {
+                      label: _("Automatic Suspend Delay on Battery Power");
+                      description: _("From 10 to 120 minutes in 10-minute steps");
+                    }
+
+                    marks [
+                      mark (1, bottom, _("10 min")),
+                      mark (12, bottom, _("120 min")),
+                    ]
+                  }
+                }
               }
             }
 
             Adw.PreferencesGroup suspend_on_ac_group {
+              styles ["sett-power-saving"]
+
               visible: false;
 
               Adw.SwitchRow suspend_on_ac_switch_row {
@@ -244,11 +356,56 @@ template $CcPowerPanel: $CcPanel {
                 notify::active => $update_suspend_notice_visibility(template);
               }
 
-              $CcNumberRow suspend_on_ac_delay_row {
+              Adw.PreferencesRow {
+                title: _("Delay");
+                activatable: false;
                 sensitive: bind suspend_on_ac_switch_row.active;
-                title: _("Del_ay");
-                use-underline: true;
-                value-type: seconds;
+
+                Box {
+                  orientation: vertical;
+                  margin-start: 12;
+                  margin-end: 12;
+                  margin-top: 12;
+                  margin-bottom: 12;
+                  spacing: 4;
+
+                  Box {
+                    Label {
+                      label: _("D_elay");
+                      use-underline: true;
+                      mnemonic-widget: suspend_on_ac_delay_scale;
+                      hexpand: true;
+                      xalign: 0;
+                    }
+
+                    Label suspend_on_ac_delay_value {
+                      styles ["dim-label"]
+                    }
+                  }
+
+                  $CcSegmentedScale suspend_on_ac_delay_scale {
+                    stepped: true;
+                    round-digits: 0;
+
+                    adjustment: Adjustment {
+                      lower: 1;
+                      upper: 12;
+                      step-increment: 1;
+                      page-increment: 3;
+                      value: 6;
+                    };
+
+                    accessibility {
+                      label: _("Automatic Suspend Delay When Plugged In");
+                      description: _("From 10 to 120 minutes in 10-minute steps");
+                    }
+
+                    marks [
+                      mark (1, bottom, _("10 min")),
+                      mark (12, bottom, _("120 min")),
+                    ]
+                  }
+                }
               }
             }
 

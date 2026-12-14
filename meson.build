@@ -14,7 +14,7 @@ control_center_mandir = join_paths(control_center_prefix, get_option('mandir'))
 control_center_sysconfdir = join_paths(control_center_prefix, get_option('sysconfdir'))
 
 control_center_pkgdatadir = join_paths(control_center_datadir, meson.project_name())
-control_center_desktopdir = join_paths(control_center_datadir, 'applications')
+control_center_desktopdir = join_paths(control_center_pkgdatadir, 'panels')
 control_center_icondir = join_paths(control_center_datadir, 'icons')
 control_center_schemadir = join_paths (control_center_datadir, 'glib-2.0', 'schemas')
 
@@ -33,7 +33,8 @@ blueprint_compiler = find_program('blueprint-compiler', version: '>= 0.19')
 
 config_h.set_quoted('TEST_NM_PYTHON', python.full_path())
 
-application_id = 'org.gnome.Settings'
+application_id = 'io.github.paullinux_gn.Sett'
+sett_version = '0.1.0'
 
 version_split = meson.project_version().split('.')
 
@@ -41,9 +42,10 @@ version_split = meson.project_version().split('.')
 set_defines = [
   # package
   ['APPLICATION_ID', application_id],
-  ['PACKAGE', meson.project_name()],
+  ['SETT_PANEL_DIR', control_center_desktopdir],
+  ['PACKAGE', 'sett'],
   ['PACKAGE_VERSION', meson.project_version()],
-  ['VERSION', meson.project_version()],
+  ['VERSION', sett_version],
   ['MAJOR_VERSION', version_split[0]],
   # i18n
   ['GETTEXT_PACKAGE', control_center_gettext]
@@ -416,8 +418,6 @@ subdir('data/icons')
 subdir('po')
 subdir('panels')
 subdir('shell')
-subdir('global-shortcuts-provider')
-subdir('search-provider')
 
 if get_option('tests')
   subdir('tests')

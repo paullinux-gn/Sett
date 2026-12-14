@@ -27,6 +27,8 @@
 
 G_BEGIN_DECLS
 
+GFile *cc_background_file_for_read (GFile *file);
+
 #define CC_TYPE_BACKGROUND_ITEM (cc_background_item_get_type ())
 G_DECLARE_FINAL_TYPE (CcBackgroundItem, cc_background_item, CC, BACKGROUND_ITEM, GObject);
 typedef enum {

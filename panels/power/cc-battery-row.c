@@ -261,10 +261,14 @@ cc_battery_row_new (UpDevice *device, gboolean primary)
         s = g_strdup_printf (_("%d %%"), (int) percentage);
         gtk_label_set_text (self->percentage_label, s);
         gtk_label_set_text (self->primary_percentage_label, s);
+        gtk_accessible_update_property (GTK_ACCESSIBLE (self->levelbar), GTK_ACCESSIBLE_PROPERTY_VALUE_TEXT, s, -1);
+    } else {
+        gtk_accessible_reset_property (GTK_ACCESSIBLE (self->levelbar), GTK_ACCESSIBLE_PROPERTY_VALUE_TEXT);
     }
 
-    /* Level bar */
-    gtk_level_bar_set_value (self->levelbar, percentage / 100.0);
+    /* Preserve a visible low-charge block for a battery reporting less than 5%. */
+    gtk_level_bar_set_value (self->levelbar,
+                             percentage > 0 ? CLAMP (percentage / 5.0, 1.0, 20.0) : 0);
 
     /* Details label (primary only) */
     details = get_details_string (percentage, state, time);
@@ -274,12 +278,6 @@ cc_battery_row_new (UpDevice *device, gboolean primary)
     gtk_widget_set_visible (GTK_WIDGET (self->battery_box), !primary);
     gtk_widget_set_visible (GTK_WIDGET (self->percentage_label), !primary);
     gtk_widget_set_visible (GTK_WIDGET (self->primary_bottom_box), primary);
-    /*
-    gtk_accessible_update_relation (GTK_ACCESSIBLE (self->levelbar),
-                                    GTK_ACCESSIBLE_RELATION_LABELLED_BY, primary ? self->primary_percentage_label
-                                                                                 : self->percentage_label,
-                                    NULL);
-     */
 
     self->kind = kind;
     self->primary = primary;

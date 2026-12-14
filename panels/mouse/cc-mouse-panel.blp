@@ -142,6 +142,17 @@ template $CcMousePanel: $CcPanel {
                 alternative-option-subtitle: _("Scrolling moves the content");
                 alternative-illustration-resource: "/org/gnome/control-center/mouse/assets/scroll-natural.svg";
               }
+
+              Adw.SwitchRow primary_paste_row {
+                title: _("Middle Click to Paste Selected Text");
+                subtitle: _("Paste highlighted text independently of the clipboard");
+              }
+
+              Adw.SwitchRow secondary_resize_row {
+                title: _("Resize Windows With Secondary Click");
+                subtitle: _("Use secondary click while holding the window action key");
+              }
+
             }
 
             Adw.PreferencesGroup {
@@ -272,6 +283,9 @@ template $CcMousePanel: $CcPanel {
             }
 
             Adw.PreferencesGroup {
+            }
+
+            Adw.PreferencesGroup {
               Adw.ButtonRow {
                 title: _("Test _Settings");
                 end-icon-name: "go-next-symbolic";
@@ -333,6 +347,9 @@ template $CcMousePanel: $CcPanel {
                   valign: center;
                 }
               }
+            }
+
+            Adw.PreferencesGroup {
             }
 
             Adw.PreferencesGroup {

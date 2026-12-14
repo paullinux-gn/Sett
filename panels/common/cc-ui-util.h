@@ -20,7 +20,21 @@
 
 #pragma once
 
-#include <gtk/gtk.h>
+#include <adwaita.h>
 
 gboolean cc_util_keynav_propagate_vertical (GtkWidget *self, GtkDirectionType direction);
 gboolean cc_util_keynav_propagate_up (GtkWidget *self, GtkDirectionType direction);
+
+typedef struct {
+    const char *value;
+    const char *label;
+} CcSettingOption;
+
+void cc_combo_row_bind_setting (AdwComboRow            *row,
+                                GSettings              *settings,
+                                const char             *key,
+                                const CcSettingOption  *options);
+gboolean cc_settings_bind_if_available (const char *schema_id,
+                                       const char *key,
+                                       gpointer    object,
+                                       const char *property);

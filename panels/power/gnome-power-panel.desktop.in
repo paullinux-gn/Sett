@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Power
 Comment=View your battery status and change power saving settings
-Exec=gnome-control-center power
+Exec=sett power
 # Translators: Do NOT translate or transliterate this text (this is an icon file name)!
 Icon=org.gnome.Settings-power-symbolic
 Terminal=false
@@ -11,6 +11,6 @@ StartupNotify=true
 Categories=GNOME;GTK;Settings;DesktopSettings;X-GNOME-Settings-Panel;X-GNOME-DevicesSettings;
 OnlyShowIn=GNOME;Unity;
 # Translators: Search terms to find the Power panel. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
-Keywords=Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;
+Keywords=Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;Lock Screen;Restart;
 # Notifications are emitted by gnome-settings-daemon
 X-GNOME-UsesNotifications=true

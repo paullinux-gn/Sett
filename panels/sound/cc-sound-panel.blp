@@ -197,6 +197,22 @@ template $CcSoundPanel: $CcPanel {
         }
       }
 
+      Adw.PreferencesGroup volume_controls_group {
+        title: _("Volume Controls");
+
+        Adw.SpinRow volume_step_row {
+          title: _("Volume Step (%)");
+          subtitle: _("Amount the volume changes with each press of a volume key");
+          climb-rate: 1;
+          adjustment: Adjustment {
+            lower: 1;
+            upper: 20;
+            step-increment: 1;
+            page-increment: 5;
+          };
+        }
+      }
+
       Adw.PreferencesGroup {
         title: _("Sounds");
 

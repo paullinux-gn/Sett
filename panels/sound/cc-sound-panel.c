@@ -34,6 +34,7 @@
 #include "cc-output-test-window.h"
 #include "cc-profile-combo-row.h"
 #include "cc-sound-panel.h"
+#include "cc-ui-util.h"
 #include "cc-sound-resources.h"
 #include "cc-subwoofer-slider.h"
 #include "cc-volume-levels-page.h"
@@ -41,6 +42,9 @@
 
 struct _CcSoundPanel {
     CcPanel parent_instance;
+
+    AdwPreferencesGroup *volume_controls_group;
+    AdwSpinRow *volume_step_row;
 
     AdwPreferencesGroup *output_group;
     CcLevelBar *output_level_bar;
@@ -230,6 +234,8 @@ cc_sound_panel_class_init (CcSoundPanelClass *klass)
 
     gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/control-center/sound/cc-sound-panel.ui");
 
+    gtk_widget_class_bind_template_child (widget_class, CcSoundPanel, volume_controls_group);
+    gtk_widget_class_bind_template_child (widget_class, CcSoundPanel, volume_step_row);
     gtk_widget_class_bind_template_child (widget_class, CcSoundPanel, output_group);
     gtk_widget_class_bind_template_child (widget_class, CcSoundPanel, output_level_bar);
     gtk_widget_class_bind_template_child (widget_class, CcSoundPanel, output_device_combo_row);
@@ -269,6 +275,11 @@ cc_sound_panel_init (CcSoundPanel *self)
     g_resources_register (cc_sound_get_resource ());
 
     gtk_widget_init_template (GTK_WIDGET (self));
+
+    gtk_widget_set_visible (GTK_WIDGET (self->volume_controls_group),
+                            cc_settings_bind_if_available ("org.gnome.settings-daemon.plugins.media-keys",
+                                                          "volume-step", self->volume_step_row, "value"));
+
 
     self->sound_settings = g_settings_new (KEY_SOUNDS_SCHEMA);
     g_signal_connect_object (self->sound_settings, "changed::allow-volume-above-100-percent",

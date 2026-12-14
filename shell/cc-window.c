@@ -35,6 +35,7 @@
 #include <time.h>
 
 #include "cc-application.h"
+#include "cc-interface-dialog.h"
 #include "cc-panel-list.h"
 #include "cc-panel-loader.h"
 #include "cc-panel.h"
@@ -43,7 +44,7 @@
 
 #define MOUSE_BACK_BUTTON 8
 
-#define DEFAULT_WINDOW_ICON_NAME "gnome-control-center"
+#define DEFAULT_WINDOW_ICON_NAME APPLICATION_ID
 
 struct _CcWindow {
     AdwApplicationWindow parent;
@@ -53,7 +54,6 @@ struct _CcWindow {
     AdwNavigationView *navigation;
     AdwNavigationSplitView *split_view;
     CcPanelList *panel_list;
-    GtkSearchBar *search_bar;
     GtkSearchEntry *search_entry;
 
     GtkWidget *old_panel;
@@ -70,6 +70,8 @@ struct _CcWindow {
 
     gboolean inhibit_panel_focus;
     GSettings *settings;
+    GSettings *interface_settings;
+    GtkCssProvider *interface_css;
 
     CcPanelListView previous_list_view;
 };
@@ -419,6 +421,11 @@ on_split_view_collapsed_changed_cb (CcWindow *self)
 
     collapsed = adw_navigation_split_view_get_collapsed (self->split_view);
 
+    if (collapsed)
+        gtk_widget_add_css_class (GTK_WIDGET (self), "sett-collapsed");
+    else
+        gtk_widget_remove_css_class (GTK_WIDGET (self), "sett-collapsed");
+
     selection_mode = collapsed ? GTK_SELECTION_NONE : GTK_SELECTION_SINGLE;
     cc_panel_list_set_selection_mode (self->panel_list, selection_mode);
 
@@ -448,16 +455,23 @@ show_panel_cb (CcWindow *self, const gchar *panel_id, const gchar *parent_id)
 }
 
 static void
+search_entry_stop_cb (CcWindow *self)
+{
+    gtk_editable_set_text (GTK_EDITABLE (self->search_entry), "");
+}
+
+static void
+search_mode_changed_cb (CcWindow *self)
+{
+    if (cc_panel_list_get_view (self->panel_list) != CC_PANEL_LIST_SEARCH)
+        search_entry_stop_cb (self);
+}
+
+static void
 search_entry_activate_cb (CcWindow *self)
 {
-    gboolean changed;
-
-    if (cc_panel_list_get_view (self->panel_list) != CC_PANEL_LIST_SEARCH)
-        return;
-
-    changed = cc_panel_list_activate (self->panel_list);
-
-    gtk_search_bar_set_search_mode (self->search_bar, !changed);
+    if (cc_panel_list_get_view (self->panel_list) == CC_PANEL_LIST_SEARCH)
+        cc_panel_list_activate (self->panel_list);
 }
 
 static gboolean
@@ -479,10 +493,11 @@ search_shortcut_cb (GtkWidget *widget, GVariant *args, gpointer user_data)
     view = cc_panel_list_get_view (self->panel_list);
 
     /* The search only happens when we're in the MAIN view */
-    if (view != CC_PANEL_LIST_MAIN && view != CC_PANEL_LIST_SEARCH)
+    if (self->single_panel_mode || (view != CC_PANEL_LIST_MAIN && view != CC_PANEL_LIST_SEARCH))
         return GDK_EVENT_PROPAGATE;
 
-    gtk_search_bar_set_search_mode (self->search_bar, TRUE);
+    if (adw_navigation_split_view_get_collapsed (self->split_view))
+        adw_navigation_split_view_set_show_content (self->split_view, FALSE);
     gtk_widget_grab_focus (GTK_WIDGET (self->search_entry));
 
     return GDK_EVENT_STOP;
@@ -542,6 +557,11 @@ gboolean
 cc_window_set_active_panel_from_id (CcWindow *window, const gchar *start_id, GVariant *parameters, GError **error)
 {
     g_return_val_if_fail (window != NULL, FALSE);
+
+    if (g_strcmp0 (start_id, "interface") == 0) {
+        cc_interface_dialog_present (GTK_WIDGET (window));
+        return TRUE;
+    }
 
     cc_panel_list_center_activated_row (window->panel_list, TRUE);
     return set_active_panel_from_id (window, start_id, parameters, TRUE, TRUE, error);
@@ -655,6 +675,12 @@ cc_window_dispose (GObject *object)
     g_clear_pointer (&self->current_panel_id, g_free);
     g_clear_object (&self->store);
     g_clear_object (&self->active_panel);
+    g_clear_object (&self->interface_settings);
+    if (self->interface_css) {
+        gtk_style_context_remove_provider_for_display (gtk_widget_get_display (GTK_WIDGET (self)),
+                                                       GTK_STYLE_PROVIDER (self->interface_css));
+        g_clear_object (&self->interface_css);
+    }
 
     G_OBJECT_CLASS (cc_window_parent_class)->dispose (object);
 }
@@ -716,6 +742,80 @@ navigation_push_cb (CcWindow *self, const gchar *action_name, GVariant *params)
     adw_navigation_view_push (self->navigation, subpage);
 }
 
+static gboolean
+add_header_height (GBinding *binding, const GValue *height, GValue *margin, gpointer user_data)
+{
+    g_value_set_int (margin, GPOINTER_TO_INT (user_data) + g_value_get_int (height));
+    return TRUE;
+}
+
+static gboolean
+inset_scroll_content (AdwToolbarView *toolbar, GtkWidget *widget)
+{
+    gboolean found = FALSE;
+
+    if (GTK_IS_SCROLLED_WINDOW (widget)) {
+        GtkWidget *viewport = gtk_scrolled_window_get_child (GTK_SCROLLED_WINDOW (widget));
+
+        if (GTK_IS_VIEWPORT (viewport)) {
+            GtkWidget *content = gtk_viewport_get_child (GTK_VIEWPORT (viewport));
+
+            if (content) {
+                /* Inset the scrollable child so its first row starts below the
+                 * header and can still move underneath it as the page scrolls. */
+                g_object_bind_property_full (toolbar, "top-bar-height", content, "margin-top", G_BINDING_SYNC_CREATE,
+                                             add_header_height, NULL,
+                                             GINT_TO_POINTER (gtk_widget_get_margin_top (content)), NULL);
+                return TRUE;
+            }
+        }
+
+        return FALSE;
+    }
+
+    if (ADW_IS_TOOLBAR_VIEW (widget))
+        return FALSE;
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget); child; child = gtk_widget_get_next_sibling (child))
+        found |= inset_scroll_content (toolbar, child);
+
+    return found;
+}
+
+static void
+enable_header_scroll (GtkWidget *widget)
+{
+    if (ADW_IS_TOOLBAR_VIEW (widget)) {
+        AdwToolbarView *toolbar = ADW_TOOLBAR_VIEW (widget);
+        GtkWidget *content = adw_toolbar_view_get_content (toolbar);
+
+        if (content && !adw_toolbar_view_get_extend_content_to_top_edge (toolbar) &&
+            inset_scroll_content (toolbar, content)) {
+            gtk_widget_add_css_class (widget, "sett-scroll-under-header");
+            adw_toolbar_view_set_extend_content_to_top_edge (toolbar, TRUE);
+        }
+        return;
+    }
+
+    for (GtkWidget *child = gtk_widget_get_first_child (widget); child; child = gtk_widget_get_next_sibling (child))
+        enable_header_scroll (child);
+}
+
+static void
+on_visible_page_changed_cb (CcWindow *self)
+{
+    AdwNavigationPage *page = adw_navigation_view_get_visible_page (self->navigation);
+
+    if (page)
+        enable_header_scroll (GTK_WIDGET (page));
+}
+
+static void
+interface_action_cb (GtkWidget *widget, const char *action_name, GVariant *parameter)
+{
+    cc_interface_dialog_present (widget);
+}
+
 static void
 cc_window_class_init (CcWindowClass *klass)
 {
@@ -745,6 +845,7 @@ cc_window_class_init (CcWindowClass *klass)
 
     gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/Settings/gtk/cc-window.ui");
 
+    gtk_widget_class_install_action (widget_class, "window.interface", NULL, interface_action_cb);
     gtk_widget_class_install_action (widget_class, "navigation.push", "s",
                                      (GtkWidgetActionActivateFunc) navigation_push_cb);
 
@@ -752,11 +853,13 @@ cc_window_class_init (CcWindowClass *klass)
     gtk_widget_class_bind_template_child (widget_class, CcWindow, navigation);
     gtk_widget_class_bind_template_child (widget_class, CcWindow, split_view);
     gtk_widget_class_bind_template_child (widget_class, CcWindow, panel_list);
-    gtk_widget_class_bind_template_child (widget_class, CcWindow, search_bar);
     gtk_widget_class_bind_template_child (widget_class, CcWindow, search_entry);
 
     gtk_widget_class_bind_template_callback (widget_class, on_split_view_collapsed_changed_cb);
+    gtk_widget_class_bind_template_callback (widget_class, on_visible_page_changed_cb);
     gtk_widget_class_bind_template_callback (widget_class, search_entry_activate_cb);
+    gtk_widget_class_bind_template_callback (widget_class, search_entry_stop_cb);
+    gtk_widget_class_bind_template_callback (widget_class, search_mode_changed_cb);
     gtk_widget_class_bind_template_callback (widget_class, show_panel_cb);
     gtk_widget_class_bind_template_callback (widget_class, search_entry_key_pressed_cb);
 
@@ -772,15 +875,87 @@ cc_window_class_init (CcWindowClass *klass)
 }
 
 static void
+on_interface_dark_changed (AdwStyleManager *style_manager, GParamSpec *pspec, CcWindow *self)
+{
+    if (adw_style_manager_get_dark (style_manager))
+        gtk_widget_add_css_class (GTK_WIDGET (self), "sett-dark");
+    else
+        gtk_widget_remove_css_class (GTK_WIDGET (self), "sett-dark");
+}
+
+static void
+update_interface_appearance (CcWindow *self, const char *key, GSettings *settings)
+{
+    static const AdwColorScheme schemes[] = {
+        ADW_COLOR_SCHEME_DEFAULT,
+        ADW_COLOR_SCHEME_FORCE_LIGHT,
+        ADW_COLOR_SCHEME_FORCE_DARK,
+        ADW_COLOR_SCHEME_FORCE_DARK,
+    };
+    static const struct {
+        unsigned int opacity;
+        unsigned int strength;
+    } blur_presets[] = { { 100, 0 }, { 92, 12 }, { 78, 30 }, { 60, 40 } };
+    GtkWidget *widget = GTK_WIDGET (self);
+    unsigned int scheme = g_settings_get_uint (settings, "color-scheme");
+    unsigned int blur_style = g_settings_get_uint (settings, "blur-style");
+    unsigned int opacity;
+    unsigned int strength;
+    g_autofree char *css = NULL;
+
+    adw_style_manager_set_color_scheme (adw_style_manager_get_default (), schemes[scheme]);
+    if (scheme == 3)
+        gtk_widget_add_css_class (widget, "sett-mixed");
+    else
+        gtk_widget_remove_css_class (widget, "sett-mixed");
+
+    if (blur_style < G_N_ELEMENTS (blur_presets)) {
+        opacity = blur_presets[blur_style].opacity;
+        strength = blur_presets[blur_style].strength;
+    } else {
+        opacity = (unsigned int) g_settings_get_double (settings, "blur-opacity");
+        strength = (unsigned int) g_settings_get_double (settings, "blur-strength");
+    }
+
+    if (blur_style != 0)
+        gtk_widget_add_css_class (widget, "sett-blur");
+    else
+        gtk_widget_remove_css_class (widget, "sett-blur");
+
+    if (blur_style != 0 && g_settings_get_boolean (settings, "blur-menus"))
+        gtk_widget_add_css_class (widget, "sett-blur-menus");
+    else
+        gtk_widget_remove_css_class (widget, "sett-blur-menus");
+
+    css = g_strdup_printf (".sett-window { --sett-opacity: %u%%; --sett-blur-radius: %upx; }",
+                           opacity, strength);
+    gtk_css_provider_load_from_string (self->interface_css, css);
+}
+
+static void
 cc_window_init (CcWindow *self)
 {
+    AdwStyleManager *style_manager = adw_style_manager_get_default ();
+
     gtk_widget_init_template (GTK_WIDGET (self));
 
-    self->settings = g_settings_new ("org.gnome.Settings");
+    self->settings = g_settings_new (APPLICATION_ID);
+    self->interface_settings = g_settings_new ("io.github.paullinux_gn.Sett.Interface");
+    self->interface_css = gtk_css_provider_new ();
+    gtk_style_context_add_provider_for_display (gtk_widget_get_display (GTK_WIDGET (self)),
+                                               GTK_STYLE_PROVIDER (self->interface_css),
+                                               GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_signal_connect_object (self->interface_settings, "changed",
+                             G_CALLBACK (update_interface_appearance), self, G_CONNECT_SWAPPED);
+    g_signal_connect_object (style_manager, "notify::dark",
+                             G_CALLBACK (on_interface_dark_changed), self, 0);
+    update_interface_appearance (self, NULL, self->interface_settings);
+    on_interface_dark_changed (style_manager, NULL, self);
     self->previous_panels = g_queue_new ();
     self->previous_list_view = cc_panel_list_get_view (self->panel_list);
 
-    gtk_search_bar_set_key_capture_widget (self->search_bar, GTK_WIDGET (self));
+    gtk_search_entry_set_key_capture_widget (
+        self->search_entry, GTK_WIDGET (adw_navigation_split_view_get_sidebar (self->split_view)));
 }
 
 CcWindow *
@@ -789,14 +964,16 @@ cc_window_new (GtkApplication *application, CcShellModel *model)
     g_return_val_if_fail (GTK_IS_APPLICATION (application), NULL);
 
     return g_object_new (CC_TYPE_WINDOW, "application", application, "resizable", TRUE, "title",
-                         _("Settings"), "icon-name", DEFAULT_WINDOW_ICON_NAME, "show-menubar", FALSE, "model", model,
+                         "Sett", "icon-name", DEFAULT_WINDOW_ICON_NAME, "show-menubar", FALSE, "model", model,
                            NULL);
 }
 
 void
 cc_window_set_search_item (CcWindow *window, const char *search)
 {
-    gtk_search_bar_set_search_mode (window->search_bar, TRUE);
+    if (!search_shortcut_cb (GTK_WIDGET (window), NULL, NULL))
+        return;
+
     gtk_editable_set_text (GTK_EDITABLE (window->search_entry), search);
     gtk_editable_set_position (GTK_EDITABLE (window->search_entry), -1);
 }

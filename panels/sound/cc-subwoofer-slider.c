@@ -20,6 +20,7 @@
 #include <gvc-mixer-control.h>
 
 #include "cc-sound-resources.h"
+#include "cc-segmented-scale.h"
 #include "cc-subwoofer-slider.h"
 #include "gvc-channel-map-private.h"
 
@@ -80,6 +81,8 @@ cc_subwoofer_slider_class_init (CcSubwooferSliderClass *klass)
 {
     GObjectClass *object_class = G_OBJECT_CLASS (klass);
     GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+
+    g_type_ensure (CC_TYPE_SEGMENTED_SCALE);
 
     object_class->dispose = cc_subwoofer_slider_dispose;
 

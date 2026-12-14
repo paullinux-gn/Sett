@@ -15,6 +15,7 @@ panels/background/cc-background-chooser.c
 panels/background/cc-background-item.c
 panels/background/cc-background-panel.blp
 panels/background/cc-background-panel.c
+panels/background/cc-window-button-layout.c
 panels/background/gnome-background-panel.desktop.in
 panels/bluetooth/cc-bluetooth-panel.blp
 panels/bluetooth/gnome-bluetooth-panel.desktop.in
@@ -68,6 +69,7 @@ panels/mouse/cc-mouse-panel.blp
 panels/mouse/cc-mouse-test.blp
 panels/mouse/gnome-mouse-panel.desktop.in
 panels/multitasking/cc-multitasking-panel.blp
+panels/multitasking/cc-multitasking-panel.c
 panels/multitasking/gnome-multitasking-panel.desktop.in
 panels/network/cc-net-proxy-page.blp
 panels/network/cc-net-proxy-page.c
@@ -125,7 +127,6 @@ panels/online-accounts/gnome-online-accounts-panel.desktop.in
 panels/power/cc-battery-row.c
 panels/power/cc-power-panel.blp
 panels/power/cc-power-panel.c
-panels/power/cc-power-profile-row.c
 panels/power/gnome-power-panel.desktop.in
 panels/printers/cc-printers-panel.blp
 panels/printers/cc-printers-panel.c
@@ -290,6 +291,7 @@ shell/appdata/org.gnome.Settings.metainfo.xml.in.in
 shell/cc-application.c
 shell/cc-panel-list.blp
 shell/cc-panel-loader.c
+shell/cc-interface-dialog.c
 shell/cc-window.blp
 shell/cc-window.c
 shell/org.gnome.Settings.desktop.in

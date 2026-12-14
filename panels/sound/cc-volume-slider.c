@@ -20,6 +20,7 @@
 #include <math.h>
 
 #include "cc-sound-resources.h"
+#include "cc-segmented-scale.h"
 #include "cc-volume-slider.h"
 
 struct _CcVolumeSlider {
@@ -198,6 +199,8 @@ cc_volume_slider_class_init (CcVolumeSliderClass *klass)
 {
     GObjectClass *object_class = G_OBJECT_CLASS (klass);
     GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+
+    g_type_ensure (CC_TYPE_SEGMENTED_SCALE);
 
     object_class->dispose = cc_volume_slider_dispose;
 

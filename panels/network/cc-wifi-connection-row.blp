@@ -12,15 +12,36 @@ template $CcWifiConnectionRow: Adw.ActionRow {
       margin-end: 6;
     }
 
-    Image strength_icon {
-      icon-name: "network-wireless-signal-excellent-symbolic";
-      icon-size: normal;
+    LevelBar strength_bar {
+      valign: center;
+      mode: discrete;
+      max-value: 5;
+
+      accessibility {
+        label: _("Signal strength");
+      }
+
+      styles ["wifi-strength"]
     }
 
     Image encrypted_icon {
-      valign: end;
-      pixel-size: 8;
+      valign: center;
+      margin-start: 4;
+      pixel-size: 12;
     }
+  }
+
+  [suffix]
+  Image saved_icon {
+    icon-name: "starred-symbolic";
+    valign: center;
+    tooltip-text: _("Saved Network");
+
+    accessibility {
+      label: _("Saved Network");
+    }
+
+    styles ["dim-label"]
   }
 
   [suffix]

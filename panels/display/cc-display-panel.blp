@@ -105,66 +105,23 @@ template $CcDisplayPanel: $CcPanel {
         visible: false;
       }
 
-      Adw.PreferencesGroup {
-        $CcListRow night_light_row {
-          /* Translators: This is the redshift functionality where we suppress blue light when the sun has gone down */
-          title: _("_Night Light");
-          icon-name: "night-light-symbolic";
-          show-arrow: true;
-          action-name: "navigation.push";
-          action-target: "'night-light'";
+      Adw.PreferencesGroup xwayland_group {
+        title: _("Xwayland Compatibility");
+
+        Adw.SwitchRow xwayland_scaling_row {
+          title: _("Native Scaling for X11 Apps");
+          subtitle: _("Let X11 applications scale themselves under Wayland");
+        }
+
+        Adw.SwitchRow xwayland_autoclose_row {
+          title: _("Automatically Close Xwayland");
+          subtitle: _("Stop Xwayland after its last app exits. Takes effect after signing out and back in.");
         }
       }
+
+      $CcNightLightPage night_light_group {}
     };
   };
-
-  [subpage]
-  Adw.NavigationPage {
-    tag: "night-light";
-    title: _("Night Light");
-
-    child: Adw.ToolbarView {
-      [top]
-      Adw.HeaderBar {
-        visible: bind template.showing-apply-titlebar;
-        show-start-title-buttons: false;
-        show-end-title-buttons: false;
-
-        [start]
-        Button {
-          use-underline: true;
-          label: _("_Cancel");
-          can-shrink: true;
-          clicked => $cancel_current_configuration(template);
-        }
-
-        title-widget: Adw.WindowTitle {
-          title: bind apply_titlebar_title_widget.title;
-          subtitle: bind apply_titlebar_title_widget.subtitle;
-        };
-
-        [end]
-        Button {
-          use-underline: true;
-          label: _("_Apply");
-          can-shrink: true;
-          clicked => $apply_current_configuration(template);
-          sensitive: bind apply_button.sensitive;
-
-          styles [
-            "suggested-action",
-          ]
-        }
-      }
-
-      [top]
-      Adw.HeaderBar night_light_titlebar {
-        visible: bind template.showing-apply-titlebar inverted;
-      }
-
-      content: $CcNightLightPage night_light_page {};
-    };
-  }
 
   [subpage]
   Adw.NavigationPage display_settings_page {

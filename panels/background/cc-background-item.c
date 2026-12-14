@@ -172,16 +172,33 @@ item_get_thumbnail_uri (CcBackgroundItem *item, gboolean dark)
     return item->thumbnail_uri;
 }
 
+/* Keep the original URL in GSettings, where GNOME Shell uses host paths. */
+GFile *
+cc_background_file_for_read (GFile *file)
+{
+    g_autofree char *path = g_file_get_path (file);
+
+    if (path != NULL &&
+        (g_str_has_prefix (path, "/usr/share/") || g_str_has_prefix (path, "/usr/local/share/")) &&
+        g_file_test ("/.flatpak-info", G_FILE_TEST_EXISTS)) {
+        g_autofree char *host_path = g_strconcat ("/run/host", path, NULL);
+        g_autoptr(GFile) host_file = g_file_new_for_path (host_path);
+
+        if (g_file_query_exists (host_file, NULL))
+            return g_steal_pointer (&host_file);
+    }
+
+    return g_object_ref (file);
+}
+
 /* Bypass GnomeBg thumbnail generation.
  */
 static GdkPixbuf *
 load_thumbnail_file (const char *uri, int width, int height)
 {
-    g_autoptr(GFile) file = NULL;
-    g_autoptr(GFileInputStream) stream = NULL;
-
-    file = g_file_new_for_uri (uri);
-    stream = g_file_read (file, NULL, NULL);
+    g_autoptr(GFile) file = g_file_new_for_uri (uri);
+    g_autoptr(GFile) readable_file = cc_background_file_for_read (file);
+    g_autoptr(GFileInputStream) stream = g_file_read (readable_file, NULL, NULL);
 
     if (stream == NULL)
         return NULL;
@@ -195,6 +212,7 @@ item_to_gnome_bg (CcBackgroundItem *item, gboolean dark)
     GnomeBG *bg;
     const char *uri;
     g_autoptr(GFile) file = NULL;
+    g_autoptr(GFile) readable_file = NULL;
     g_autofree gchar *filename = NULL;
     GdkRGBA pcolor = { 0, 0, 0, 0 };
     GdkRGBA scolor = { 0, 0, 0, 0 };
@@ -206,7 +224,8 @@ item_to_gnome_bg (CcBackgroundItem *item, gboolean dark)
     bg = gnome_bg_new ();
 
     file = g_file_new_for_commandline_arg (uri);
-    filename = g_file_get_path (file);
+    readable_file = cc_background_file_for_read (file);
+    filename = g_file_get_path (readable_file);
     gnome_bg_set_filename (bg, filename);
 
     if (item->primary_color != NULL) {
@@ -417,11 +436,10 @@ update_info (CcBackgroundItem *item, GFileInfo *_info)
     g_autoptr(GFileInfo) info = NULL;
 
     if (_info == NULL) {
-        g_autoptr(GFile) file = NULL;
+        g_autoptr(GFile) file = g_file_new_for_uri (item->uri);
+        g_autoptr(GFile) readable_file = cc_background_file_for_read (file);
 
-        file = g_file_new_for_uri (item->uri);
-
-        info = g_file_query_info (file,
+        info = g_file_query_info (readable_file,
                                   G_FILE_ATTRIBUTE_STANDARD_NAME
                                   "," G_FILE_ATTRIBUTE_STANDARD_SIZE "," G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE
                                   "," G_FILE_ATTRIBUTE_STANDARD_DISPLAY_NAME "," G_FILE_ATTRIBUTE_TIME_MODIFIED,

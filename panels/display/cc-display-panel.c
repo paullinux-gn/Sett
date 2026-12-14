@@ -19,6 +19,7 @@
  */
 
 #include "cc-display-panel.h"
+#include "cc-ui-util.h"
 
 #include <gdesktop-enums.h>
 #include <glib/gi18n.h>
@@ -42,7 +43,6 @@
 #define SECTION_PADDING 32
 #define HEADING_PADDING 12
 
-#define DISPLAY_SCHEMA "org.gnome.settings-daemon.plugins.color"
 
 #define DISPLAY_CONFIG_JOIN_NAME "join"
 #define DISPLAY_CONFIG_CLONE_NAME "clone"
@@ -59,6 +59,10 @@ typedef enum {
 struct _CcDisplayPanel {
     CcPanel parent_instance;
 
+    AdwPreferencesGroup *xwayland_group;
+    AdwSwitchRow *xwayland_scaling_row;
+    AdwSwitchRow *xwayland_autoclose_row;
+
     CcDisplayConfigManager *manager;
     CcDisplayConfig *current_config;
     CcDisplayMonitor *current_output;
@@ -70,8 +74,7 @@ struct _CcDisplayPanel {
 
     guint focus_id;
 
-    CcNightLightPage *night_light_page;
-    CcListRow *night_light_row;
+    CcNightLightPage *night_light_group;
 
     UpClient *up_client;
     gboolean lid_is_closed;
@@ -100,12 +103,12 @@ struct _CcDisplayPanel {
 
     GtkShortcut *escape_shortcut;
 
-    GSettings *display_settings;
 };
 
 enum {
     PROP_0,
     PROP_SHOWING_APPLY_TITLEBAR,
+    PROP_PARAMETERS,
     N_PROPS
 };
 
@@ -451,15 +454,6 @@ on_config_type_toggled_cb (CcDisplayPanel *self)
 }
 
 static void
-on_night_light_enabled_changed_cb (CcDisplayPanel *self)
-{
-    if (g_settings_get_boolean (self->display_settings, "night-light-enabled"))
-        cc_list_row_set_secondary_label (self->night_light_row, _("On"));
-    else
-        cc_list_row_set_secondary_label (self->night_light_row, _("Off"));
-}
-
-static void
 on_primary_display_selected_item_changed_cb (CcDisplayPanel *self)
 {
     gint idx = adw_combo_row_get_selected (self->primary_display_row);
@@ -517,6 +511,38 @@ cc_display_panel_get_help_uri (CcPanel *panel)
     return "help:gnome-help/prefs-display";
 }
 
+static gboolean
+focus_night_light (GtkWidget *widget, GdkFrameClock *clock, gpointer user_data)
+{
+    CcDisplayPanel *self = CC_DISPLAY_PANEL (widget);
+
+    gtk_widget_grab_focus (GTK_WIDGET (self->night_light_group));
+    return G_SOURCE_REMOVE;
+}
+
+static void
+cc_display_panel_set_property (GObject *object, guint prop_id, const GValue *value, GParamSpec *pspec)
+{
+    GObjectClass *parent_class = G_OBJECT_CLASS (cc_display_panel_parent_class);
+    GVariant *parameters = g_value_get_variant (value);
+    g_autoptr(GVariant) target = NULL;
+
+    g_assert (prop_id == PROP_PARAMETERS);
+
+    if (parameters && g_variant_n_children (parameters) > 0) {
+        g_variant_get_child (parameters, 0, "v", &target);
+        if (g_variant_is_of_type (target, G_VARIANT_TYPE_STRING) &&
+            g_str_equal (g_variant_get_string (target, NULL), "night-light")) {
+            gtk_widget_add_tick_callback (GTK_WIDGET (object), focus_night_light, NULL, NULL);
+            return;
+        }
+    }
+
+    parent_class->set_property (object,
+                                g_object_class_find_property (parent_class, "parameters")->param_id,
+                                value, pspec);
+}
+
 static void
 cc_display_panel_class_init (CcDisplayPanelClass *klass)
 {
@@ -532,10 +558,13 @@ cc_display_panel_class_init (CcDisplayPanelClass *klass)
     object_class->constructed = cc_display_panel_constructed;
     object_class->dispose = cc_display_panel_dispose;
     object_class->get_property = cc_display_panel_get_property;
+    object_class->set_property = cc_display_panel_set_property;
 
     properties[PROP_SHOWING_APPLY_TITLEBAR] =
         g_param_spec_boolean ("showing-apply-titlebar", NULL, NULL, FALSE, G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
-    g_object_class_install_properties (object_class, N_PROPS, properties);
+    g_object_class_install_property (object_class, PROP_SHOWING_APPLY_TITLEBAR,
+                                     properties[PROP_SHOWING_APPLY_TITLEBAR]);
+    g_object_class_override_property (object_class, PROP_PARAMETERS, "parameters");
 
     gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/control-center/display/cc-display-panel.ui");
 
@@ -543,6 +572,9 @@ cc_display_panel_class_init (CcDisplayPanelClass *klass)
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, apply_titlebar_title_widget);
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, display_settings_disabled_group);
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, arrangement_bin);
+    gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, xwayland_group);
+    gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, xwayland_scaling_row);
+    gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, xwayland_autoclose_row);
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, arrangement_row);
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, cancel_button);
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, display_multiple_displays);
@@ -551,8 +583,7 @@ cc_display_panel_class_init (CcDisplayPanelClass *klass)
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, display_settings_group);
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, display_settings_page);
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, escape_shortcut);
-    gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, night_light_page);
-    gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, night_light_row);
+    gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, night_light_group);
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, primary_display_row);
     gtk_widget_class_bind_template_child (widget_class, CcDisplayPanel, single_display_settings_group);
 
@@ -969,14 +1000,94 @@ session_bus_ready (GObject *source, GAsyncResult *res, CcDisplayPanel *self)
     g_signal_connect_object (self->manager, "changed", G_CALLBACK (on_screen_changed), self, G_CONNECT_SWAPPED);
 }
 
+#define LEGACY_EXPERIMENTAL_KEY "experimental-features"
+
+typedef struct {
+    GSettings *settings;
+    const char *flag;
+} ExperimentalBinding;
+
+static void
+experimental_binding_free (gpointer data)
+{
+    ExperimentalBinding *binding = data;
+
+    g_object_unref (binding->settings);
+    g_free (binding);
+}
+
+static gboolean
+experimental_flag_to_switch (GValue *value, GVariant *variant, gpointer data)
+{
+    ExperimentalBinding *binding = data;
+    g_auto(GStrv) flags = g_variant_dup_strv (variant, NULL);
+
+    g_value_set_boolean (value, g_strv_contains ((const char * const *) flags, binding->flag));
+    return TRUE;
+}
+
+static GVariant *
+switch_to_experimental_flag (const GValue *value, const GVariantType *type, gpointer data)
+{
+    ExperimentalBinding *binding = data;
+    g_auto(GStrv) flags = g_settings_get_strv (binding->settings, LEGACY_EXPERIMENTAL_KEY);
+    GVariantBuilder updated;
+
+    g_variant_builder_init (&updated, G_VARIANT_TYPE_STRING_ARRAY);
+    for (guint i = 0; flags[i] != NULL; i++) {
+        if (!g_str_equal (flags[i], binding->flag))
+            g_variant_builder_add (&updated, "s", flags[i]);
+    }
+    if (g_value_get_boolean (value))
+        g_variant_builder_add (&updated, "s", binding->flag);
+
+    return g_variant_builder_end (&updated);
+}
+
+static gboolean
+bind_xwayland_setting (AdwSwitchRow *row, const char *flag)
+{
+    GSettingsSchemaSource *source = g_settings_schema_source_get_default ();
+    g_autoptr(GSettingsSchema) schema = g_settings_schema_source_lookup (source, "org.gnome.mutter", TRUE);
+    g_autoptr(GSettingsSchemaKey) key = NULL;
+    const char *single_flag[] = { flag, NULL };
+    g_autoptr(GVariant) value = g_variant_ref_sink (g_variant_new_strv (single_flag, -1));
+    ExperimentalBinding *binding;
+
+    if (cc_settings_bind_if_available ("org.gnome.mutter.experimental", flag, row, "active"))
+        return TRUE;
+
+    if (!schema || !g_settings_schema_has_key (schema, LEGACY_EXPERIMENTAL_KEY))
+        return FALSE;
+
+    key = g_settings_schema_get_key (schema, LEGACY_EXPERIMENTAL_KEY);
+    if (!g_settings_schema_key_range_check (key, value))
+        return FALSE;
+
+    binding = g_new (ExperimentalBinding, 1);
+    binding->settings = g_settings_new_full (schema, NULL, NULL);
+    binding->flag = flag;
+    g_settings_bind_with_mapping (binding->settings, LEGACY_EXPERIMENTAL_KEY, row, "active", G_SETTINGS_BIND_DEFAULT,
+                                  experimental_flag_to_switch, switch_to_experimental_flag,
+                                  binding, experimental_binding_free);
+    gtk_widget_set_visible (GTK_WIDGET (row), TRUE);
+    return TRUE;
+}
+
 static void
 cc_display_panel_init (CcDisplayPanel *self)
 {
     g_autoptr(GtkExpression) expression = NULL;
+    gboolean has_scaling;
+    gboolean has_autoclose;
 
     g_resources_register (cc_display_get_resource ());
 
     gtk_widget_init_template (GTK_WIDGET (self));
+
+    has_scaling = bind_xwayland_setting (self->xwayland_scaling_row, "xwayland-native-scaling");
+    has_autoclose = bind_xwayland_setting (self->xwayland_autoclose_row, "autoclose-xwayland");
+    gtk_widget_set_visible (GTK_WIDGET (self->xwayland_group), has_scaling || has_autoclose);
 
     self->arrangement = cc_display_arrangement_new (NULL);
     gtk_widget_set_size_request (GTK_WIDGET (self->arrangement), -1, 175);
@@ -1020,11 +1131,6 @@ cc_display_panel_init (CcDisplayPanel *self)
 
     gtk_shortcut_set_action (self->escape_shortcut,
                              gtk_callback_action_new ((GtkShortcutFunc) on_toplevel_escape_pressed_cb, self, NULL));
-
-    self->display_settings = g_settings_new (DISPLAY_SCHEMA);
-    g_signal_connect_object (self->display_settings, "changed::night-light-enabled",
-                             G_CALLBACK (on_night_light_enabled_changed_cb), self, G_CONNECT_SWAPPED);
-    on_night_light_enabled_changed_cb (self);
 }
 
 CcDisplayConfigManager *

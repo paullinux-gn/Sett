@@ -66,6 +66,8 @@ sources = common_sources + files(
   'cc-background-item.c',
   'cc-background-paintable.c',
   'cc-background-panel.c',
+  'cc-background-preferences.c',
+  'cc-window-button-layout.c',
   'cc-background-preview.c',
   'cc-background-xml.c',
 )

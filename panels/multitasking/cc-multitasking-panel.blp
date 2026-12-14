@@ -36,6 +36,44 @@ template $CcMultitaskingPanel: $CcPanel {
         }
       }
 
+      Adw.PreferencesGroup {
+        title: _("Window Behavior");
+
+        Adw.SwitchRow center_windows_row {
+          title: _("Center New Windows");
+        }
+
+        Adw.SwitchRow attach_dialogs_row {
+          title: _("Attach Modal Dialogs");
+          subtitle: _("Keep modal dialogs attached to their parent window");
+        }
+
+        Adw.ComboRow focus_mode_row {
+          title: _("Window Focus Mode");
+        }
+
+        Adw.SwitchRow auto_raise_row {
+          title: _("Automatically Raise Focused Windows");
+          subtitle: _("Raise a window when it receives focus from the pointer");
+        }
+      }
+
+      Adw.PreferencesGroup {
+        title: _("Header Bar Actions");
+
+        Adw.ComboRow double_click_row {
+          title: _("Double Click");
+        }
+
+        Adw.ComboRow middle_click_row {
+          title: _("Middle Click");
+        }
+
+        Adw.ComboRow secondary_click_row {
+          title: _("Secondary Click");
+        }
+      }
+
       Adw.PreferencesGroup system_group {
         title: _("System");
         visible: false;

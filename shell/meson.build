@@ -1,5 +1,4 @@
 subdir('appdata')
-subdir('completions')
 
 service_conf = configuration_data()
 service_conf.set('bindir', control_center_bindir)
@@ -30,7 +29,7 @@ i18n.merge_file(
        output : '@0@.desktop'.format(application_id),
        po_dir : po_dir,
       install : true,
-  install_dir : control_center_desktopdir
+  install_dir : join_paths(control_center_datadir, 'applications')
 )
 
 cflags = ['-DGNOMELOCALEDIR="@0@"'.format(control_center_localedir)]
@@ -57,6 +56,7 @@ blueprints = custom_target(
 # libtestshell.
 common_sources = files(
   'cc-application.c',
+  'cc-interface-dialog.c',
   'cc-log.c',
   'cc-object-storage.c',
   'cc-panel-loader.c',
@@ -125,7 +125,7 @@ if host_is_linux_not_s390
 endif
 
 executable(
-  meson.project_name(),
+  'sett',
          shell_sources,
   include_directories : top_inc,
          dependencies : shell_deps,
@@ -172,6 +172,7 @@ libtestshell_deps = common_deps + [ libwidgets_dep, libtestshell_dep ]
 
 
 install_data (
-  'org.gnome.Settings.gschema.xml',
+  'io.github.paullinux_gn.Sett.gschema.xml',
+  'io.github.paullinux_gn.Sett.Interface.gschema.xml',
   install_dir : control_center_schemadir
 )

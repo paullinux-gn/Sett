@@ -31,9 +31,10 @@
 #include "cc-number-row.h"
 #include "cc-power-panel.h"
 #include "cc-power-profile-info-row.h"
-#include "cc-power-profile-row.h"
 #include "cc-power-resources.h"
+#include "cc-segmented-scale.h"
 #include "cc-ui-util.h"
+#include "cc-util.h"
 #include "shell/cc-object-storage.h"
 
 /* This enum represents the availability of power actions, ordered from least
@@ -48,8 +49,35 @@ typedef enum {
     ACTION_AUTOMATIC,
 } ActionAvailability;
 
+typedef enum {
+    CC_POWER_PROFILE_PERFORMANCE,
+    CC_POWER_PROFILE_BALANCED,
+    CC_POWER_PROFILE_POWER_SAVER,
+    NUM_CC_POWER_PROFILES,
+    CC_POWER_PROFILE_UNKNOWN
+} CcPowerProfile;
+
+static const struct {
+    const char *name;
+    const char *label;
+    const char *description;
+} power_profiles[] = {
+    [CC_POWER_PROFILE_PERFORMANCE] = {
+        "performance", NC_("Power profile", "P_erformance"), N_("High performance and power usage"),
+    },
+    [CC_POWER_PROFILE_BALANCED] = {
+        "balanced", NC_("Power profile", "Ba_lanced"), N_("Standard performance and power usage"),
+    },
+    [CC_POWER_PROFILE_POWER_SAVER] = {
+        "power-saver", NC_("Power profile", "P_ower Saver"), N_("Reduced performance and power usage"),
+    },
+};
+
 struct _CcPowerPanel {
     CcPanel parent_instance;
+
+    AdwPreferencesGroup *lock_screen_group;
+    AdwSwitchRow *lock_screen_power_row;
 
     GtkStack *title_stack;
     AdwPreferencesPage *general_page;
@@ -62,7 +90,10 @@ struct _CcPowerPanel {
     AdwSwitchRow *battery_percentage_row;
     AdwPreferencesGroup *battery_section;
     AdwSwitchRow *blank_screen_switch_row;
-    CcNumberRow *blank_screen_delay_row;
+    GtkLabel *blank_screen_delay_value;
+    GtkScale *blank_screen_delay_scale;
+    gboolean updating_blank_screen;
+    guint blank_screen_delay;
     AdwPreferencesGroup *blank_screen_group;
     GtkListBox *device_listbox;
     AdwPreferencesGroup *device_section;
@@ -71,15 +102,18 @@ struct _CcPowerPanel {
     GtkCheckButton *maximize_charge_radio;
     GtkCheckButton *preserve_battery_radio;
     CcNumberRow *power_button_row;
-    GtkListBox *power_profile_listbox;
+    AdwToggleGroup *power_profile_toggles;
+    GtkLabel *power_profile_description;
     GtkListBox *power_profile_info_listbox;
     AdwPreferencesGroup *power_profile_section;
     AdwSwitchRow *power_saver_low_battery_row;
     AdwPreferencesGroup *power_saving_group;
-    CcNumberRow *suspend_on_battery_delay_row;
+    GtkLabel *suspend_on_battery_delay_value;
+    GtkScale *suspend_on_battery_delay_scale;
     AdwSwitchRow *suspend_on_battery_switch_row;
     AdwPreferencesGroup *suspend_on_battery_group;
-    CcNumberRow *suspend_on_ac_delay_row;
+    GtkLabel *suspend_on_ac_delay_value;
+    GtkScale *suspend_on_ac_delay_scale;
     AdwSwitchRow *suspend_on_ac_switch_row;
     AdwPreferencesGroup *suspend_on_ac_group;
     AdwPreferencesGroup *suspend_notice_group;
@@ -102,8 +136,6 @@ struct _CcPowerPanel {
     gboolean has_brightness_control;
 
     GDBusProxy *power_profiles_proxy;
-    guint power_profiles_prop_id;
-    CcPowerProfileRow *power_profiles_row[NUM_CC_POWER_PROFILES];
     gboolean power_profiles_in_update;
     gboolean has_performance_degraded;
 };
@@ -624,68 +656,120 @@ shell_brightness_changed_cb (CcPowerPanel *self)
     als_enabled_state_changed (self);
 }
 
+static guint
+get_blank_screen_delay_from_scale (CcPowerPanel *self)
+{
+    return (guint) (gtk_range_get_value (GTK_RANGE (self->blank_screen_delay_scale)) + 0.5) * 60;
+}
+
+static void
+sync_blank_screen_rows (CcPowerPanel *self)
+{
+    guint delay = g_settings_get_uint (self->session_settings, "idle-delay");
+    g_autofree char *description = NULL;
+
+    if (delay != 0)
+        self->blank_screen_delay = delay;
+
+    self->updating_blank_screen = TRUE;
+    adw_switch_row_set_active (self->blank_screen_switch_row, delay != 0);
+
+    gtk_range_set_value (GTK_RANGE (self->blank_screen_delay_scale), ((guint64) self->blank_screen_delay + 30) / 60);
+
+    if (self->blank_screen_delay <= G_MAXINT)
+        description = cc_util_time_to_string_text ((gint64) self->blank_screen_delay * 1000);
+    else
+        description = g_strdup_printf (ngettext ("%u second", "%u seconds", self->blank_screen_delay),
+                                       self->blank_screen_delay);
+    gtk_label_set_text (self->blank_screen_delay_value, description);
+    gtk_accessible_update_property (GTK_ACCESSIBLE (self->blank_screen_delay_scale),
+                                    GTK_ACCESSIBLE_PROPERTY_VALUE_TEXT, description, -1);
+    self->updating_blank_screen = FALSE;
+}
+
 static void
 blank_screen_switch_cb (CcPowerPanel *self)
 {
-    if (adw_switch_row_get_active (self->blank_screen_switch_row)) {
-        /* "Reset" to the delay value if coming from a disabled state */
-        if (g_settings_get_uint (self->session_settings, "idle-delay") == 0) {
-            guint position = adw_combo_row_get_selected (ADW_COMBO_ROW (self->blank_screen_delay_row));
-
-            g_settings_set_uint (self->session_settings, "idle-delay",
-                                 cc_number_row_get_value (self->blank_screen_delay_row, position));
-        }
-
-        cc_number_row_bind_settings (self->blank_screen_delay_row, self->session_settings, "idle-delay");
-    } else {
-        cc_number_row_unbind_settings (self->blank_screen_delay_row);
-        g_settings_set_uint (self->session_settings, "idle-delay", 0);
-    }
+    if (self->session_settings && !self->updating_blank_screen)
+        g_settings_set_uint (self->session_settings, "idle-delay",
+                             adw_switch_row_get_active (self->blank_screen_switch_row) ?
+                             self->blank_screen_delay : 0);
 }
 
-#define BLANK_SCREEN_DEFAULT 300
+static void
+blank_screen_delay_changed_cb (CcPowerPanel *self)
+{
+    if (self->session_settings && !self->updating_blank_screen &&
+        adw_switch_row_get_active (self->blank_screen_switch_row))
+        g_settings_set_uint (self->session_settings, "idle-delay", get_blank_screen_delay_from_scale (self));
+}
 
 static void
 setup_blank_screen_rows (CcPowerPanel *self)
 {
-    if (g_settings_get_uint (self->session_settings, "idle-delay") != 0) {
-        /* The handler sets up a GSettings binding */
-        adw_switch_row_set_active (self->blank_screen_switch_row, TRUE);
-    } else {
-        guint position;
+    self->blank_screen_delay = get_blank_screen_delay_from_scale (self);
+    g_signal_connect_object (self->session_settings, "changed::idle-delay", G_CALLBACK (sync_blank_screen_rows), self,
+                             G_CONNECT_SWAPPED);
+    g_settings_bind_writable (self->session_settings, "idle-delay", self->blank_screen_switch_row, "sensitive", FALSE);
+    g_settings_bind_writable (self->session_settings, "idle-delay", self->blank_screen_delay_scale, "sensitive", FALSE);
+    sync_blank_screen_rows (self);
+}
 
-        /* Set the default value on the delay row to show what we'll get if enabled */
-        if (!cc_number_row_has_value (self->blank_screen_delay_row, BLANK_SCREEN_DEFAULT, &position))
-            position = cc_number_row_add_value (self->blank_screen_delay_row, BLANK_SCREEN_DEFAULT);
+#define SUSPEND_DELAY_STEP 600
 
-        adw_combo_row_set_selected (ADW_COMBO_ROW (self->blank_screen_delay_row), position);
-    }
+static gboolean
+suspend_timeout_to_position (GValue *value, GVariant *variant, gpointer data)
+{
+    gint delay = g_variant_get_int32 (variant);
+
+    g_value_set_double (value, ((gint64) delay + SUSPEND_DELAY_STEP / 2) / SUSPEND_DELAY_STEP);
+    return TRUE;
+}
+
+static GVariant *
+suspend_position_to_timeout (const GValue *value, const GVariantType *type, gpointer data)
+{
+    gint position = (gint) (g_value_get_double (value) + 0.5);
+
+    return g_variant_new_int32 (position * SUSPEND_DELAY_STEP);
+}
+
+static gboolean
+suspend_timeout_to_description (GValue *value, GVariant *variant, gpointer data)
+{
+    GtkScale *scale = data;
+    gint delay = g_variant_get_int32 (variant);
+    gint minutes = delay / 60;
+    char *description;
+
+    if (delay % 60 == 0)
+        description = g_strdup_printf (ngettext ("%d minute", "%d minutes", minutes), minutes);
+    else
+        description = cc_util_time_to_string_text ((gint64) delay * 1000);
+
+    gtk_accessible_update_property (GTK_ACCESSIBLE (scale), GTK_ACCESSIBLE_PROPERTY_VALUE_TEXT, description, -1);
+    g_value_take_string (value, description);
+    return TRUE;
+}
+
+static void
+bind_suspend_delay (GSettings *settings, const char *key, GtkScale *scale, GtkLabel *label)
+{
+    g_settings_bind_with_mapping (settings, key, gtk_range_get_adjustment (GTK_RANGE (scale)), "value",
+                                  G_SETTINGS_BIND_DEFAULT | G_SETTINGS_BIND_NO_SENSITIVITY,
+                                  suspend_timeout_to_position, suspend_position_to_timeout, NULL, NULL);
+    g_settings_bind_with_mapping (settings, key, label, "label", G_SETTINGS_BIND_GET | G_SETTINGS_BIND_NO_SENSITIVITY,
+                                  suspend_timeout_to_description, NULL, g_object_ref (scale), g_object_unref);
+    g_settings_bind_writable (settings, key, scale, "sensitive", FALSE);
 }
 
 static void
 setup_suspend_delay_rows (CcPowerPanel *self)
 {
-    static const int normal_times[] = { 900, 1200, 1500, 1800, 2700, 3600, 4800, 5400, 6000, 7200 };
-    static const int mobile_times[] = { 60, 120, 300, 600 };
-    int i;
-
-    /* Use a different list of suspend times based on the chassis type */
-    if (g_strcmp0 (self->chassis_type, "tablet") == 0 || g_strcmp0 (self->chassis_type, "watch") == 0
-        || g_strcmp0 (self->chassis_type, "handset") == 0) {
-        for (i = 0; i < G_N_ELEMENTS (mobile_times); i++) {
-            cc_number_row_add_value (self->suspend_on_battery_delay_row, mobile_times[i]);
-            cc_number_row_add_value (self->suspend_on_ac_delay_row, mobile_times[i]);
-        }
-    } else {
-        for (i = 0; i < G_N_ELEMENTS (normal_times); i++) {
-            cc_number_row_add_value (self->suspend_on_battery_delay_row, normal_times[i]);
-            cc_number_row_add_value (self->suspend_on_ac_delay_row, normal_times[i]);
-        }
-    }
-
-    cc_number_row_bind_settings (self->suspend_on_battery_delay_row, self->gsd_settings,
-                                 "sleep-inactive-battery-timeout");
-    cc_number_row_bind_settings (self->suspend_on_ac_delay_row, self->gsd_settings, "sleep-inactive-ac-timeout");
+    bind_suspend_delay (self->gsd_settings, "sleep-inactive-battery-timeout",
+                        self->suspend_on_battery_delay_scale, self->suspend_on_battery_delay_value);
+    bind_suspend_delay (self->gsd_settings, "sleep-inactive-ac-timeout",
+                        self->suspend_on_ac_delay_scale, self->suspend_on_ac_delay_value);
 }
 
 static void
@@ -752,30 +836,45 @@ setup_power_saving (CcPowerPanel *self)
 static const char *
 variant_lookup_string (GVariant *dict, const char *key)
 {
-    GVariant *variant;
+    const char *value = NULL;
 
-    variant = g_variant_lookup_value (dict, key, G_VARIANT_TYPE_STRING);
-    if (!variant)
-        return NULL;
-    return g_variant_get_string (variant, NULL);
+    g_variant_lookup (dict, key, "&s", &value);
+    return value;
+}
+
+static CcPowerProfile
+cc_power_profile_from_str (const char *name)
+{
+    for (guint i = 0; i < G_N_ELEMENTS (power_profiles); i++) {
+        if (g_strcmp0 (power_profiles[i].name, name) == 0)
+            return i;
+    }
+
+    return CC_POWER_PROFILE_UNKNOWN;
 }
 
 static void
-performance_profile_set_active (CcPowerPanel *self, const char *profile_str)
+update_power_profile_description (CcPowerPanel *self, const char *name)
 {
-    CcPowerProfile profile = cc_power_profile_from_str (profile_str);
-    GtkCheckButton *button;
+    CcPowerProfile profile = cc_power_profile_from_str (name);
 
-    /* FIXME: We don't know what to do with unknown profiles */
-    if (profile == CC_POWER_PROFILE_UNKNOWN)
-        return;
+    gtk_label_set_text (self->power_profile_description,
+                        profile == CC_POWER_PROFILE_UNKNOWN ? "" : _(power_profiles[profile].description));
+}
 
-    button = cc_power_profile_row_get_radio_button (self->power_profiles_row[profile]);
-    if (!button) {
-        g_warning ("Not setting profile '%s' as it doesn't have a widget", profile_str);
-        return;
-    }
-    gtk_check_button_set_active (button, TRUE);
+static void
+sync_active_power_profile (CcPowerPanel *self)
+{
+    g_autoptr(GVariant) value = g_dbus_proxy_get_cached_property (self->power_profiles_proxy, "ActiveProfile");
+    const char *name = value ? g_variant_get_string (value, NULL) : NULL;
+
+    self->power_profiles_in_update = TRUE;
+    if (name && adw_toggle_group_get_toggle_by_name (self->power_profile_toggles, name))
+        adw_toggle_group_set_active_name (self->power_profile_toggles, name);
+    else
+        adw_toggle_group_set_active (self->power_profile_toggles, GTK_INVALID_LIST_POSITION);
+    update_power_profile_description (self, adw_toggle_group_get_active_name (self->power_profile_toggles));
+    self->power_profiles_in_update = FALSE;
 }
 
 static void
@@ -876,98 +975,63 @@ power_profile_update_info_boxes (CcPowerPanel *self)
     }
 }
 
-static gint
-perf_profile_list_box_sort (GtkListBoxRow *row1, GtkListBoxRow *row2, gpointer user_data)
-{
-    CcPowerProfile row1_profile, row2_profile;
-
-    row1_profile = cc_power_profile_row_get_profile (CC_POWER_PROFILE_ROW (row1));
-    row2_profile = cc_power_profile_row_get_profile (CC_POWER_PROFILE_ROW (row2));
-
-    if (row1_profile < row2_profile)
-        return -1;
-    if (row1_profile > row2_profile)
-        return 1;
-    return 0;
-}
-
 static void
 power_profiles_properties_changed_cb (CcPowerPanel *self, GVariant *changed_properties, GStrv invalidated_properties,
                                       GDBusProxy *proxy)
 {
-    g_autoptr(GVariantIter) iter = NULL;
-    const char *key;
-    g_autoptr(GVariant) value = NULL;
+    g_autoptr(GVariant) active = g_variant_lookup_value (changed_properties, "ActiveProfile", NULL);
+    g_autoptr(GVariant) degraded = g_variant_lookup_value (changed_properties, "PerformanceDegraded", NULL);
+    g_autoptr(GVariant) holds = g_variant_lookup_value (changed_properties, "ActiveProfileHolds", NULL);
 
-    g_variant_get (changed_properties, "a{sv}", &iter);
-    while (g_variant_iter_next (iter, "{&sv}", &key, &value)) {
-        if (g_strcmp0 (key, "PerformanceDegraded") == 0 || g_strcmp0 (key, "ActiveProfileHolds") == 0) {
-            power_profile_update_info_boxes (self);
-        } else if (g_strcmp0 (key, "ActiveProfile") == 0) {
-            self->power_profiles_in_update = TRUE;
-            performance_profile_set_active (self, g_variant_get_string (value, NULL));
-            self->power_profiles_in_update = FALSE;
-        } else {
-            g_debug ("Unhandled change on '%s' property", key);
-        }
-    }
+    if (active || (invalidated_properties &&
+                   g_strv_contains ((const char * const *) invalidated_properties, "ActiveProfile")))
+        sync_active_power_profile (self);
+
+    if (active || degraded || holds)
+        power_profile_update_info_boxes (self);
 }
 
 static void
 set_active_profile_cb (GObject *source_object, GAsyncResult *res, gpointer user_data)
 {
-    g_autoptr(GVariant) variant = NULL;
+    g_autoptr(CcPowerPanel) self = CC_POWER_PANEL (user_data);
     g_autoptr(GError) error = NULL;
+    g_autoptr(GVariant) reply = g_dbus_proxy_call_finish (G_DBUS_PROXY (source_object), res, &error);
 
-    variant = g_dbus_connection_call_finish (G_DBUS_CONNECTION (source_object), res, &error);
-    if (!variant) {
-        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
-            g_warning ("Could not set active profile: %s", error->message);
+    if (!reply && !g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+        g_warning ("Could not set active profile: %s", error->message);
+        sync_active_power_profile (self);
     }
+
+    gtk_widget_set_sensitive (GTK_WIDGET (self->power_profile_toggles), TRUE);
 }
 
 static void
-power_profile_button_toggled_cb (CcPowerProfileRow *row, gpointer user_data)
+power_profile_toggled_cb (CcPowerPanel *self)
 {
-    CcPowerPanel *self = user_data;
-    CcPowerProfile profile;
-    g_autoptr(GDBusConnection) connection = NULL;
-    g_autoptr(GError) error = NULL;
+    const char *profile = adw_toggle_group_get_active_name (self->power_profile_toggles);
 
-    if (!cc_power_profile_row_get_active (row))
-        return;
-    if (self->power_profiles_in_update)
+    if (!profile || !self->power_profiles_proxy || self->power_profiles_in_update)
         return;
 
-    profile = cc_power_profile_row_get_profile (row);
-
-    connection = g_bus_get_sync (G_BUS_TYPE_SYSTEM, cc_panel_get_cancellable (CC_PANEL (self)), &error);
-    if (!connection) {
-        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
-            g_warning ("system bus not available: %s", error->message);
-        return;
-    }
-
-    g_dbus_connection_call (connection, "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles",
-                            "org.freedesktop.DBus.Properties", "Set",
-                            g_variant_new ("(ssv)", "org.freedesktop.UPower.PowerProfiles", "ActiveProfile",
-                                           g_variant_new_string (cc_power_profile_to_str (profile))),
-                            NULL, G_DBUS_CALL_FLAGS_NONE, -1, cc_panel_get_cancellable (CC_PANEL (self)),
-                            set_active_profile_cb, NULL);
+    update_power_profile_description (self, profile);
+    gtk_widget_set_sensitive (GTK_WIDGET (self->power_profile_toggles), FALSE);
+    g_dbus_proxy_call (self->power_profiles_proxy, "org.freedesktop.DBus.Properties.Set",
+                       g_variant_new ("(ssv)", "org.freedesktop.UPower.PowerProfiles", "ActiveProfile",
+                                      g_variant_new_string (profile)),
+                       G_DBUS_CALL_FLAGS_NONE, -1, cc_panel_get_cancellable (CC_PANEL (self)),
+                       set_active_profile_cb, g_object_ref (self));
 }
 
 static void
 setup_power_profiles (CcPowerPanel *self)
 {
-    g_autoptr(GDBusConnection) connection = NULL;
-    g_autoptr(GVariant) variant = NULL;
-    g_autoptr(GVariant) props = NULL;
-    guint i, num_children;
     g_autoptr(GError) error = NULL;
-    const char *performance_degraded;
-    const char *active_profile;
     g_autoptr(GVariant) profiles = NULL;
-    GtkCheckButton *last_button;
+    g_autoptr(GVariant) degraded = NULL;
+    gboolean available[NUM_CC_POWER_PROFILES] = { FALSE };
+    GVariantIter iter;
+    GVariant *item;
 
     self->power_profiles_proxy = cc_object_storage_create_dbus_proxy_sync (
         G_BUS_TYPE_SYSTEM, G_DBUS_PROXY_FLAGS_NONE, "org.freedesktop.UPower.PowerProfiles",
@@ -978,76 +1042,42 @@ setup_power_profiles (CcPowerPanel *self)
         return;
     }
 
-    connection = g_bus_get_sync (G_BUS_TYPE_SYSTEM, cc_panel_get_cancellable (CC_PANEL (self)), &error);
-    if (!connection) {
-        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
-            g_warning ("system bus not available: %s", error->message);
-        return;
-    }
-
-    variant = g_dbus_connection_call_sync (connection, "org.freedesktop.UPower.PowerProfiles",
-                                           "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.DBus.Properties",
-                                           "GetAll", g_variant_new ("(s)", "org.freedesktop.UPower.PowerProfiles"),
-                                           NULL, G_DBUS_CALL_FLAGS_NONE, -1, NULL, &error);
-
-    if (!variant) {
-        g_debug ("Failed to get properties for Power Profiles: %s", error->message);
+    profiles = g_dbus_proxy_get_cached_property (self->power_profiles_proxy, "Profiles");
+    if (!profiles || !g_variant_is_of_type (profiles, G_VARIANT_TYPE ("aa{sv}"))) {
         g_clear_object (&self->power_profiles_proxy);
         return;
     }
 
-    gtk_widget_set_visible (GTK_WIDGET (self->power_profile_section), TRUE);
+    g_variant_iter_init (&iter, profiles);
+    while ((item = g_variant_iter_next_value (&iter))) {
+        g_autoptr(GVariant) profile_data = item;
+        CcPowerProfile profile = cc_power_profile_from_str (variant_lookup_string (profile_data, "Profile"));
 
-    props = g_variant_get_child_value (variant, 0);
-    performance_degraded = variant_lookup_string (props, "PerformanceDegraded");
-    self->has_performance_degraded = performance_degraded != NULL;
-    active_profile = variant_lookup_string (props, "ActiveProfile");
-
-    last_button = NULL;
-    profiles = g_variant_lookup_value (props, "Profiles", NULL);
-    num_children = g_variant_n_children (profiles);
-    for (i = 0; i < num_children; i++) {
-        g_autoptr(GVariant) profile_variant;
-        const char *name;
-        GtkCheckButton *button;
-        CcPowerProfile profile;
-        CcPowerProfileRow *row;
-
-        profile_variant = g_variant_get_child_value (profiles, i);
-        if (!profile_variant || !g_variant_is_of_type (profile_variant, G_VARIANT_TYPE ("a{sv}")))
-            continue;
-
-        name = variant_lookup_string (profile_variant, "Profile");
-        if (!name)
-            continue;
-        g_debug ("Adding row for profile '%s' (driver: %s)", name, variant_lookup_string (profile_variant, "Driver"));
-
-        profile = cc_power_profile_from_str (name);
-
-        /* FIXME: We don't know what to do with unknown profiles */
-        if (profile == CC_POWER_PROFILE_UNKNOWN)
-            continue;
-
-        row = cc_power_profile_row_new (profile);
-        g_signal_connect_object (G_OBJECT (row), "button-toggled", G_CALLBACK (power_profile_button_toggled_cb), self,
-                                 0);
-        self->power_profiles_row[profile] = row;
-        gtk_list_box_append (self->power_profile_listbox, GTK_WIDGET (row));
-
-        /* Connect radio button to group */
-        button = cc_power_profile_row_get_radio_button (row);
-        gtk_check_button_set_group (button, last_button);
-        last_button = button;
+        if (profile != CC_POWER_PROFILE_UNKNOWN)
+            available[profile] = TRUE;
     }
 
     self->power_profiles_in_update = TRUE;
-    performance_profile_set_active (self, active_profile);
-    self->power_profiles_in_update = FALSE;
+    for (guint i = 0; i < G_N_ELEMENTS (power_profiles); i++) {
+        AdwToggle *toggle;
 
-    self->power_profiles_prop_id =
-        g_signal_connect_object (G_OBJECT (self->power_profiles_proxy), "g-properties-changed",
-                                 G_CALLBACK (power_profiles_properties_changed_cb), self, G_CONNECT_SWAPPED);
+        if (!available[i])
+            continue;
 
+        toggle = adw_toggle_new ();
+        adw_toggle_set_name (toggle, power_profiles[i].name);
+        adw_toggle_set_label (toggle, g_dpgettext2 (GETTEXT_PACKAGE, "Power profile", power_profiles[i].label));
+        adw_toggle_set_use_underline (toggle, TRUE);
+        adw_toggle_group_add (self->power_profile_toggles, toggle);
+    }
+    sync_active_power_profile (self);
+    gtk_widget_set_visible (GTK_WIDGET (self->power_profile_section),
+                            adw_toggle_group_get_n_toggles (self->power_profile_toggles) > 0);
+
+    g_signal_connect_object (self->power_profiles_proxy, "g-properties-changed",
+                             G_CALLBACK (power_profiles_properties_changed_cb), self, G_CONNECT_SWAPPED);
+    degraded = g_dbus_proxy_get_cached_property (self->power_profiles_proxy, "PerformanceDegraded");
+    self->has_performance_degraded = degraded != NULL;
     if (self->has_performance_degraded)
         power_profile_update_info_boxes (self);
 
@@ -1162,14 +1192,18 @@ cc_power_panel_class_init (CcPowerPanelClass *klass)
     gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/control-center/power/cc-power-panel.ui");
 
     g_type_ensure (CC_TYPE_NUMBER_ROW);
+    g_type_ensure (CC_TYPE_SEGMENTED_SCALE);
     g_type_ensure (CC_TYPE_POWER_PROFILE_INFO_ROW);
 
+    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, lock_screen_group);
+    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, lock_screen_power_row);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, als_row);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, battery_charging_section);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, battery_listbox);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, battery_percentage_row);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, battery_section);
-    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, blank_screen_delay_row);
+    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, blank_screen_delay_scale);
+    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, blank_screen_delay_value);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, blank_screen_group);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, blank_screen_switch_row);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, device_listbox);
@@ -1181,26 +1215,31 @@ cc_power_panel_class_init (CcPowerPanelClass *klass)
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, maximize_charge_radio);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, preserve_battery_radio);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, power_button_row);
-    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, power_profile_listbox);
+    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, power_profile_toggles);
+    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, power_profile_description);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, power_profile_info_listbox);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, power_profile_section);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, power_saver_low_battery_row);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, power_saving_group);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, power_saving_page);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, power_saving_stack_page);
-    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_on_battery_delay_row);
+    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_on_battery_delay_scale);
+    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_on_battery_delay_value);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_on_battery_switch_row);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_on_battery_group);
-    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_on_ac_delay_row);
+    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_on_ac_delay_scale);
+    gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_on_ac_delay_value);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_on_ac_switch_row);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_on_ac_group);
     gtk_widget_class_bind_template_child (widget_class, CcPowerPanel, suspend_notice_group);
 
     gtk_widget_class_bind_template_callback (widget_class, als_row_changed_cb);
     gtk_widget_class_bind_template_callback (widget_class, blank_screen_switch_cb);
+    gtk_widget_class_bind_template_callback (widget_class, blank_screen_delay_changed_cb);
     gtk_widget_class_bind_template_callback (widget_class, battery_health_radio_changed_cb);
     gtk_widget_class_bind_template_callback (widget_class, cc_util_keynav_propagate_vertical);
     gtk_widget_class_bind_template_callback (widget_class, power_saving_group_visibility_cb);
+    gtk_widget_class_bind_template_callback (widget_class, power_profile_toggled_cb);
     gtk_widget_class_bind_template_callback (widget_class, update_suspend_notice_visibility);
 }
 
@@ -1212,6 +1251,11 @@ cc_power_panel_init (CcPowerPanel *self)
     g_resources_register (cc_power_get_resource ());
 
     gtk_widget_init_template (GTK_WIDGET (self));
+
+    gtk_widget_set_visible (GTK_WIDGET (self->lock_screen_group),
+                            cc_settings_bind_if_available ("org.gnome.desktop.screensaver", "restart-enabled",
+                                                          self->lock_screen_power_row, "active"));
+
 
     self->chassis_type = cc_hostname_get_chassis_type (cc_hostname_get_default ());
 
@@ -1229,7 +1273,6 @@ cc_power_panel_init (CcPowerPanel *self)
 
     gtk_list_box_set_sort_func (self->device_listbox, (GtkListBoxSortFunc) battery_sort_func, NULL, NULL);
 
-    gtk_list_box_set_sort_func (self->power_profile_listbox, perf_profile_list_box_sort, NULL, NULL);
     setup_power_profiles (self);
 
     setup_power_saving (self);

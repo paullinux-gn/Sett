@@ -49,11 +49,14 @@ template $CcBatteryRow: ListBoxRow {
         halign: fill;
         valign: center;
 
-        offsets [
-          offset ("warning-battery-offset", 0.03),
-          offset ("low-battery-offset", 0.1),
-          offset ("high-battery-offset", 1.0),
-        ]
+        mode: discrete;
+        max-value: 20;
+
+        accessibility {
+          label: _("Battery Level");
+        }
+
+        styles ["sett-battery-level"]
       }
     }
 

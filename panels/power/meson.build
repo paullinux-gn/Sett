@@ -14,7 +14,6 @@ ui_sources = files(
   'cc-battery-row.blp',
   'cc-power-panel.blp',
   'cc-power-profile-info-row.blp',
-  'cc-power-profile-row.blp',
 )
 
 ui_compiled = []
@@ -31,7 +30,6 @@ blueprints = custom_target(
 sources = files(
   'cc-battery-row.c',
   'cc-power-panel.c',
-  'cc-power-profile-row.c',
   'cc-power-profile-info-row.c'
 )
 

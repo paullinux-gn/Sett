@@ -2,6 +2,8 @@ using Gtk 4.0;
 using Adw 1;
 
 template $CcWindow: Adw.ApplicationWindow {
+  styles ["sett-window"]
+
   default-width: 980;
   default-height: 640;
 
@@ -14,20 +16,22 @@ template $CcWindow: Adw.ApplicationWindow {
   }
 
   content: Adw.NavigationSplitView split_view {
+    min-sidebar-width: 220;
+    sidebar-width-fraction: 0.23;
+
     notify::collapsed => $on_split_view_collapsed_changed_cb(template);
 
     sidebar: Adw.NavigationPage {
-      title: _("Settings");
+      title: "Sett";
+      styles ["sett-sidebar"]
 
       child: Adw.ToolbarView {
         [top]
         Adw.HeaderBar {
-          ToggleButton search_button {
-            icon-name: "edit-find-symbolic";
-
-            /* Translators: this is a verb. */
-            tooltip-text: _("Search");
-          }
+          title-widget: Adw.WindowTitle {
+            title: "Sett";
+            styles ["sett-sidebar-title"]
+          };
 
           [end]
           MenuButton {
@@ -39,17 +43,23 @@ template $CcWindow: Adw.ApplicationWindow {
         }
 
         [top]
-        SearchBar search_bar {
-          search-mode-enabled: bind search_button.active bidirectional;
+        SearchEntry search_entry {
+          hexpand: true;
+          margin-start: 10;
+          margin-end: 10;
+          margin-top: 6;
+          margin-bottom: 6;
+          placeholder-text: _("Search settings");
 
-          SearchEntry search_entry {
-            hexpand: true;
-            placeholder-text: _("Search settings");
-            activate => $search_entry_activate_cb(template);
+          accessibility {
+            label: _("Search settings");
+          }
 
-            EventControllerKey {
-              key-pressed => $search_entry_key_pressed_cb(template);
-            }
+          activate => $search_entry_activate_cb(template);
+          stop-search => $search_entry_stop_cb(template);
+
+          EventControllerKey {
+            key-pressed => $search_entry_key_pressed_cb(template);
           }
         }
 
@@ -57,7 +67,7 @@ template $CcWindow: Adw.ApplicationWindow {
           hscrollbar-policy: never;
 
           $CcPanelList panel_list {
-            search-mode: bind search_bar.search-mode-enabled no-sync-create bidirectional;
+            notify::search-mode => $search_mode_changed_cb(template);
             search-query: bind search_entry.text no-sync-create;
             show-panel => $show_panel_cb(template);
           }
@@ -66,13 +76,25 @@ template $CcWindow: Adw.ApplicationWindow {
     };
 
     content: Adw.NavigationPage {
+      styles ["sett-content-surround"]
+
       child: Adw.NavigationView navigation {
+        notify::visible-page => $on_visible_page_changed_cb(template);
+        overflow: hidden;
+        styles ["sett-content-card"]
       };
     };
   };
 }
 
 menu primary_menu {
+  section {
+    item {
+      label: _("Sett _Interface");
+      action: "window.interface";
+    }
+  }
+
   section {
     item {
       label: _("_Keyboard Shortcuts");
@@ -85,7 +107,7 @@ menu primary_menu {
     }
 
     item {
-      label: _("_About Settings");
+      label: _("_About Sett");
       action: "app.about";
     }
   }

@@ -1,8 +1,14 @@
 using Gtk 4.0;
 using Adw 1;
 
-template $CcNightLightPage: Adw.Bin {
+template $CcNightLightPage: Adw.PreferencesGroup {
+  title: _("Night Light");
+  description: _("Night light makes the screen color warmer. This can help to prevent eye strain and sleeplessness.");
+  focusable: true;
+
   Adw.ViewStack main_stack {
+    vhomogeneous: false;
+
     Adw.ViewStackPage {
       name: "night-light-unsupported-page";
 
@@ -17,6 +23,7 @@ template $CcNightLightPage: Adw.Bin {
 
       child: Box {
         orientation: vertical;
+        spacing: 12;
 
         Adw.Banner temporarily_disabled_banner {
           /* Translators: Inhibit the redshift functionality until the next day starts */
@@ -26,268 +33,263 @@ template $CcNightLightPage: Adw.Bin {
           button-clicked => $dialog_undisable_clicked_cb(template);
         }
 
-        Adw.PreferencesPage night_light_settings {
-          description: _("Night light makes the screen color warmer. This can help to prevent eye strain and sleeplessness.");
+        Adw.PreferencesGroup {
+          Adw.SwitchRow night_light_toggle_row {
+            title: _("_Night Light");
+            use-underline: true;
+          }
 
-          Adw.PreferencesGroup {
-            Adw.SwitchRow night_light_toggle_row {
-              title: _("_Night Light");
-              use-underline: true;
-            }
+          Adw.ComboRow schedule_type_row {
+            title: _("_Schedule");
+            use-underline: true;
+            sensitive: bind night_light_toggle_row.active;
+            notify::selected => $on_schedule_type_row_selected_changed_cb(template);
 
-            Adw.ComboRow schedule_type_row {
-              title: _("_Schedule");
-              use-underline: true;
-              sensitive: bind night_light_toggle_row.active;
-              notify::selected => $on_schedule_type_row_selected_changed_cb(template);
+            model: StringList {
+              strings [
+                _("Sunset to Sunrise"),
+                _("Manual Schedule"),
+              ]
+            };
+          }
 
-              model: StringList {
-                strings [
-                  _("Sunset to Sunrise"),
-                  _("Manual Schedule"),
-                ]
-              };
-            }
+          Adw.ActionRow {
+            title: _("_Times");
+            use-underline: true;
+            sensitive: bind night_light_toggle_row.active;
 
-            Adw.ActionRow {
-              title: _("_Times");
-              use-underline: true;
-              sensitive: bind night_light_toggle_row.active;
+            Box box_manual {
+              spacing: 6;
+              margin-top: 12;
+              margin-bottom: 12;
 
-              Box box_manual {
-                spacing: 6;
-                margin-top: 12;
-                margin-bottom: 12;
+              styles [
+                "time-widget",
+              ]
+
+              Label {
+                label: _("From");
+                mnemonic-widget: spinbutton_from_hours;
 
                 styles [
-                  "time-widget",
+                  "dim-label",
                 ]
+              }
 
-                Label {
-                  label: _("From");
-                  mnemonic-widget: spinbutton_from_hours;
+              Box from_spinbuttons_box {
+                spacing: 4;
+
+                SpinButton spinbutton_from_hours {
+                  can-focus: true;
+                  max-width-chars: 2;
+                  orientation: vertical;
+                  adjustment: adjustment_from_hours;
+                  numeric: true;
+                  wrap: true;
+                  value: 4;
+                  output => $dialog_format_from_hours_combobox(template);
 
                   styles [
-                    "dim-label",
+                    "padded-spinbutton",
                   ]
-                }
 
-                Box from_spinbuttons_box {
-                  spacing: 4;
-
-                  SpinButton spinbutton_from_hours {
-                    can-focus: true;
-                    max-width-chars: 2;
-                    orientation: vertical;
-                    adjustment: adjustment_from_hours;
-                    numeric: true;
-                    wrap: true;
-                    value: 4;
-                    output => $dialog_format_from_hours_combobox(template);
-
-                    styles [
-                      "padded-spinbutton",
-                    ]
-
-                    accessibility {
-                      description: _("Hour");
-                    }
-                  }
-
-                  Label {
-                    label: ":";
-                  }
-
-                  SpinButton spinbutton_from_minutes {
-                    can-focus: true;
-                    max-width-chars: 2;
-                    orientation: vertical;
-                    adjustment: adjustment_from_minutes;
-                    numeric: true;
-                    wrap: true;
-                    output => $dialog_format_from_minutes_combobox(template);
-
-                    styles [
-                      "padded-spinbutton",
-                    ]
-
-                    accessibility {
-                      description: _("Minute");
-                    }
-                  }
-
-                  Stack stack_from {
-                    hhomogeneous: false;
-                    vhomogeneous: false;
-
-                    StackPage {
-                      name: "am";
-
-                      child: Button button_from_am {
-                        /* Translators: This is the short form for the time period in the morning */
-                        label: _("AM");
-                        receives-default: true;
-                        valign: center;
-                        clicked => $dialog_am_pm_from_button_clicked_cb(template);
-
-                        styles [
-                          "unpadded-button",
-                        ]
-                      };
-                    }
-
-                    StackPage {
-                      name: "pm";
-
-                      child: Button button_from_pm {
-                        /* Translators: This is the short form for the time period in the afternoon */
-                        label: _("PM");
-                        receives-default: true;
-                        valign: center;
-                        clicked => $dialog_am_pm_from_button_clicked_cb(template);
-
-                        styles [
-                          "unpadded-button",
-                        ]
-                      };
-                    }
+                  accessibility {
+                    description: _("Hour");
                   }
                 }
 
                 Label {
-                  margin-start: 6;
-                  label: _("To");
-                  mnemonic-widget: spinbutton_to_hours;
-
-                  styles [
-                    "dim-label",
-                  ]
+                  label: ":";
                 }
 
-                Box to_spinbuttons_box {
-                  spacing: 4;
+                SpinButton spinbutton_from_minutes {
+                  can-focus: true;
+                  max-width-chars: 2;
+                  orientation: vertical;
+                  adjustment: adjustment_from_minutes;
+                  numeric: true;
+                  wrap: true;
+                  output => $dialog_format_from_minutes_combobox(template);
 
-                  SpinButton spinbutton_to_hours {
-                    can-focus: true;
-                    max-width-chars: 2;
-                    orientation: vertical;
-                    adjustment: adjustment_to_hours;
-                    numeric: true;
-                    wrap: true;
-                    value: 4;
-                    output => $dialog_format_to_hours_combobox(template);
+                  styles [
+                    "padded-spinbutton",
+                  ]
 
-                    styles [
-                      "padded-spinbutton",
-                    ]
+                  accessibility {
+                    description: _("Minute");
+                  }
+                }
 
-                    accessibility {
-                      description: _("Hour");
-                    }
+                Stack stack_from {
+                  hhomogeneous: false;
+                  vhomogeneous: false;
+
+                  StackPage {
+                    name: "am";
+
+                    child: Button button_from_am {
+                      /* Translators: This is the short form for the time period in the morning */
+                      label: _("AM");
+                      receives-default: true;
+                      valign: center;
+                      clicked => $dialog_am_pm_from_button_clicked_cb(template);
+
+                      styles [
+                        "unpadded-button",
+                      ]
+                    };
                   }
 
-                  Label {
-                    label: ":";
+                  StackPage {
+                    name: "pm";
+
+                    child: Button button_from_pm {
+                      /* Translators: This is the short form for the time period in the afternoon */
+                      label: _("PM");
+                      receives-default: true;
+                      valign: center;
+                      clicked => $dialog_am_pm_from_button_clicked_cb(template);
+
+                      styles [
+                        "unpadded-button",
+                      ]
+                    };
+                  }
+                }
+              }
+
+              Label {
+                margin-start: 6;
+                label: _("To");
+                mnemonic-widget: spinbutton_to_hours;
+
+                styles [
+                  "dim-label",
+                ]
+              }
+
+              Box to_spinbuttons_box {
+                spacing: 4;
+
+                SpinButton spinbutton_to_hours {
+                  can-focus: true;
+                  max-width-chars: 2;
+                  orientation: vertical;
+                  adjustment: adjustment_to_hours;
+                  numeric: true;
+                  wrap: true;
+                  value: 4;
+                  output => $dialog_format_to_hours_combobox(template);
+
+                  styles [
+                    "padded-spinbutton",
+                  ]
+
+                  accessibility {
+                    description: _("Hour");
+                  }
+                }
+
+                Label {
+                  label: ":";
+                }
+
+                SpinButton spinbutton_to_minutes {
+                  can-focus: true;
+                  max-width-chars: 2;
+                  orientation: vertical;
+                  adjustment: adjustment_to_minutes;
+                  numeric: true;
+                  wrap: true;
+                  output => $dialog_format_to_minutes_combobox(template);
+
+                  styles [
+                    "padded-spinbutton",
+                  ]
+
+                  accessibility {
+                    description: _("Minute");
+                  }
+                }
+
+                Stack stack_to {
+                  hhomogeneous: false;
+                  vhomogeneous: false;
+
+                  StackPage {
+                    name: "am";
+
+                    child: Button button_to_am {
+                      label: _("AM");
+                      receives-default: true;
+                      valign: center;
+                      clicked => $dialog_am_pm_to_button_clicked_cb(template);
+
+                      styles [
+                        "unpadded-button",
+                      ]
+                    };
                   }
 
-                  SpinButton spinbutton_to_minutes {
-                    can-focus: true;
-                    max-width-chars: 2;
-                    orientation: vertical;
-                    adjustment: adjustment_to_minutes;
-                    numeric: true;
-                    wrap: true;
-                    output => $dialog_format_to_minutes_combobox(template);
+                  StackPage {
+                    name: "pm";
 
-                    styles [
-                      "padded-spinbutton",
-                    ]
+                    child: Button button_to_pm {
+                      label: _("PM");
+                      receives-default: true;
+                      valign: center;
+                      clicked => $dialog_am_pm_to_button_clicked_cb(template);
 
-                    accessibility {
-                      description: _("Minute");
-                    }
-                  }
-
-                  Stack stack_to {
-                    hhomogeneous: false;
-                    vhomogeneous: false;
-
-                    StackPage {
-                      name: "am";
-
-                      child: Button button_to_am {
-                        label: _("AM");
-                        receives-default: true;
-                        valign: center;
-                        clicked => $dialog_am_pm_to_button_clicked_cb(template);
-
-                        styles [
-                          "unpadded-button",
-                        ]
-                      };
-                    }
-
-                    StackPage {
-                      name: "pm";
-
-                      child: Button button_to_pm {
-                        label: _("PM");
-                        receives-default: true;
-                        valign: center;
-                        clicked => $dialog_am_pm_to_button_clicked_cb(template);
-
-                        styles [
-                          "unpadded-button",
-                        ]
-                      };
-                    }
+                      styles [
+                        "unpadded-button",
+                      ]
+                    };
                   }
                 }
               }
             }
+          }
 
-            Adw.PreferencesRow {
-              activatable: false;
-              sensitive: bind night_light_toggle_row.active;
+          Adw.PreferencesRow {
+            activatable: false;
+            sensitive: bind night_light_toggle_row.active;
 
-              Box {
-                margin-start: 12;
-                margin-end: 12;
-                margin-top: 12;
-                margin-bottom: 12;
-                spacing: 6;
-                orientation: vertical;
+            Box {
+              margin-start: 12;
+              margin-end: 12;
+              margin-top: 12;
+              margin-bottom: 12;
+              spacing: 6;
+              orientation: vertical;
 
-                Label title {
-                  label: _("_Color Temperature");
-                  use-underline: true;
-                  ellipsize: none;
-                  lines: 0;
-                  xalign: 0.0;
+              Label title {
+                label: _("_Color Temperature");
+                use-underline: true;
+                ellipsize: none;
+                lines: 0;
+                xalign: 0.0;
 
-                  styles [
-                    "title",
-                  ]
-                }
+                styles [
+                  "title",
+                ]
+              }
 
-                Scale scale_color_temperature {
-                  hexpand: true;
-                  width-request: 280;
-                  adjustment: adjustment_color_temperature;
-                  inverted: true;
-                  has-origin: false;
+              Scale scale_color_temperature {
+                hexpand: true;
+                adjustment: adjustment_color_temperature;
+                inverted: true;
+                has-origin: false;
 
-                  styles [
-                    "night-light-temperature",
-                  ]
+                styles [
+                  "night-light-temperature",
+                ]
 
-                  marks [
-                    mark (1700),
-                    mark (2700),
-                    mark (3700),
-                    mark (4700),
-                  ]
-                }
+                marks [
+                  mark (1700),
+                  mark (2700),
+                  mark (3700),
+                  mark (4700),
+                ]
               }
             }
           }
