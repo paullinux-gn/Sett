@@ -59,7 +59,7 @@ case "${1:-}" in
         # RPM rejects file ownership conflicts during the transaction.
         dnf -y install "${package[0]}"
         sett --version
-        rpm -U --replacepkgs "${package[0]}"
+        rpm -U --replacepkgs --nosignature "${package[0]}"
         dnf -y remove sett
         test -x /usr/bin/gnome-control-center
         cp "${package[0]}" "$artifacts/"
