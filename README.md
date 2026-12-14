@@ -4,6 +4,8 @@ Sett is an extended settings app for GNOME. It brings familiar GNOME Settings pa
 
 ## Install
 
+The [native preview](https://github.com/paullinux-gn/Sett/releases/tag/native-v0.1.0) provides packages for Arch Linux and CachyOS, Debian sid, and Fedora 45. Choose the package for your distribution if you want Sett to discover host applications outside the Flatpak sandbox.
+
 Download the **x86_64 Flatpak** from [GitHub Releases](https://github.com/paullinux-gn/Sett/releases/latest). Open the downloaded bundle in a Flatpak-capable software centre, or run these commands from the download folder.
 
 ```sh
