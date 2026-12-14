@@ -29,7 +29,9 @@ G_BEGIN_DECLS
 G_DECLARE_FINAL_TYPE (BgRecentSource, bg_recent_source, BG, RECENT_SOURCE, BgSource);
 BgRecentSource *bg_recent_source_new (void);
 
-void bg_recent_source_add_file (BgRecentSource *self, const gchar *path);
+void bg_recent_source_add_file_async (BgRecentSource *self, GFile *file, GAsyncReadyCallback callback,
+                                      gpointer user_data);
+CcBackgroundItem *bg_recent_source_add_file_finish (BgRecentSource *self, GAsyncResult *result, GError **error);
 
 void bg_recent_source_remove_item (BgRecentSource *self, CcBackgroundItem *item);
 

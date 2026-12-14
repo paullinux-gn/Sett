@@ -6,6 +6,13 @@ Sett can distribute Arch, Debian, and RPM packages from the same Git tag. Each p
 
 The packaging script installs the Meson output below `/usr/lib/sett` and exposes Sett’s launcher, desktop file, icon, and AppStream metadata at their standard paths. It leaves inherited GNOME Settings policies and resources in the private tree. The launcher adds that tree to Sett’s data search path for its own process.
 
+The packages use the system GLib and depend on the distribution's dconf backend. If you run Sett with a private GLib in a local development build, add the system GIO module directory to the launcher's environment. Run `pkg-config` against the system GLib when resolving the directory.
+
+```sh
+system_gio_modules=$(pkg-config --variable=giomoduledir gio-2.0)
+export GIO_EXTRA_MODULES="$system_gio_modules${GIO_EXTRA_MODULES:+:$GIO_EXTRA_MODULES}"
+```
+
 The native build accepts system GLib 2.90. The terminal intent picker is available with GLib 2.91 or later. GTK 4.23, GNOME Desktop 51 alpha, and GNOME desktop schemas 51 beta remain required. Debian 13 stable ships GTK 4.18, so use sid for the first Debian build. [Debian GTK packages](https://packages.debian.org/trixie/amd64/libgtk-4-dev), [Debian sid GTK](https://packages.debian.org/sid/libgtk-4-dev), [Fedora GLib packages](https://packages.fedoraproject.org/pkgs/glib2/glib2/)
 
 ## Build one package per target

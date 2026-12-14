@@ -34,7 +34,7 @@ blueprint_compiler = find_program('blueprint-compiler', version: '>= 0.19')
 config_h.set_quoted('TEST_NM_PYTHON', python.full_path())
 
 application_id = 'io.github.paullinux_gn.Sett'
-sett_version = '0.1.0'
+sett_version = '0.1.1'
 
 version_split = meson.project_version().split('.')
 

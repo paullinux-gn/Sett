@@ -41,7 +41,6 @@ struct _CcBackgroundChooser {
     GtkWidget *recent_box;
     GtkFlowBox *recent_flowbox;
 
-    gboolean recent_selected;
 
     BgWallpapersSource *wallpapers_source;
     BgRecentSource *recent_source;
@@ -77,22 +76,6 @@ enum {
 };
 
 static guint signals[N_SIGNALS];
-
-static void
-emit_background_chosen (CcBackgroundChooser *self)
-{
-    g_autoptr(GList) list = NULL;
-    CcBackgroundItem *item;
-    GtkFlowBox *flowbox;
-
-    flowbox = self->recent_selected ? self->recent_flowbox : self->flowbox;
-    list = gtk_flow_box_get_selected_children (flowbox);
-    g_assert (g_list_length (list) == 1);
-
-    item = g_object_get_data (list->data, "item");
-
-    g_signal_emit (self, signals[BACKGROUND_CHOSEN], 0, item);
-}
 
 static void
 really_delete_background (gpointer data)
@@ -292,18 +275,38 @@ setup_flowbox (CcBackgroundChooser *self)
 static void
 on_item_activated_cb (CcBackgroundChooser *self, GtkFlowBoxChild *child, GtkFlowBox *flowbox)
 {
-    self->recent_selected = flowbox == self->recent_flowbox;
-    if (self->recent_selected)
+    CcBackgroundItem *item = g_object_get_data (G_OBJECT (child), "item");
+
+    if (flowbox == self->recent_flowbox)
         gtk_flow_box_unselect_all (self->flowbox);
     else
         gtk_flow_box_unselect_all (self->recent_flowbox);
-    emit_background_chosen (self);
+    g_signal_emit (self, signals[BACKGROUND_CHOSEN], 0, item);
+}
+
+static void
+on_picture_imported_cb (GObject *source, GAsyncResult *result, gpointer user_data)
+{
+    g_autoptr(CcBackgroundChooser) self = user_data;
+    g_autoptr(GError) error = NULL;
+    g_autoptr(CcBackgroundItem) item = bg_recent_source_add_file_finish (BG_RECENT_SOURCE (source), result, &error);
+
+    if (item == NULL) {
+        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
+            g_warning ("Failed to import background: %s", error->message);
+        if (self != NULL && gtk_widget_get_root (GTK_WIDGET (self)) != NULL)
+            adw_toast_overlay_add_toast (self->toast_overlay, adw_toast_new (_("Could not import the picture")));
+        return;
+    }
+
+    if (self != NULL && gtk_widget_get_root (GTK_WIDGET (self)) != NULL)
+        g_signal_emit (self, signals[BACKGROUND_CHOSEN], 0, item);
 }
 
 static void
 file_dialog_open_cb (GObject *source_object, GAsyncResult *res, gpointer user_data)
 {
-    CcBackgroundChooser *self = CC_BACKGROUND_CHOOSER (user_data);
+    g_autoptr(CcBackgroundChooser) self = CC_BACKGROUND_CHOOSER (user_data);
     GtkFileDialog *file_dialog = GTK_FILE_DIALOG (source_object);
     g_autoptr(GListModel) files = NULL;
     g_autoptr(GError) error = NULL;
@@ -312,15 +315,16 @@ file_dialog_open_cb (GObject *source_object, GAsyncResult *res, gpointer user_da
     files = gtk_file_dialog_open_multiple_finish (file_dialog, res, &error);
 
     if (error != NULL) {
-        g_warning ("Failed to pick backgrounds: %s", error->message);
+        if (!g_error_matches (error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
+            g_warning ("Failed to pick backgrounds: %s", error->message);
         return;
     }
 
     for (i = 0; i < g_list_model_get_n_items (files); i++) {
         g_autoptr(GFile) file = g_list_model_get_item (files, i);
-        g_autofree gchar *filename = g_file_get_path (file);
 
-        bg_recent_source_add_file (self->recent_source, filename);
+        bg_recent_source_add_file_async (self->recent_source, file, on_picture_imported_cb,
+                                         i == 0 ? g_object_ref (self) : NULL);
     }
 }
 
@@ -399,10 +403,11 @@ void
 cc_background_chooser_select_file (CcBackgroundChooser *self)
 {
     g_autoptr(GFile) pictures_folder = NULL;
-    GtkFileFilter *filter;
+    g_autoptr(GtkFileFilter) filter = NULL;
     g_autoptr(GtkFileDialog) file_dialog = NULL;
     GtkWindow *toplevel;
-    GListStore *filters;
+    g_autoptr(GListStore) filters = NULL;
+    const char *pictures_path;
 
     g_return_if_fail (CC_IS_BACKGROUND_CHOOSER (self));
 
@@ -419,10 +424,13 @@ cc_background_chooser_select_file (CcBackgroundChooser *self)
     g_list_store_append (filters, filter);
     gtk_file_dialog_set_filters (file_dialog, G_LIST_MODEL (filters));
 
-    pictures_folder = g_file_new_for_path (g_get_user_special_dir (G_USER_DIRECTORY_PICTURES));
-    gtk_file_dialog_set_initial_folder (file_dialog, pictures_folder);
+    pictures_path = g_get_user_special_dir (G_USER_DIRECTORY_PICTURES);
+    if (pictures_path != NULL) {
+        pictures_folder = g_file_new_for_path (pictures_path);
+        gtk_file_dialog_set_initial_folder (file_dialog, pictures_folder);
+    }
 
-    gtk_file_dialog_open_multiple (file_dialog, toplevel, NULL, file_dialog_open_cb, self);
+    gtk_file_dialog_open_multiple (file_dialog, toplevel, NULL, file_dialog_open_cb, g_object_ref (self));
 }
 
 static void

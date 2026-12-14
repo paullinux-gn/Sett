@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Build from a Sett checkout with git submodules populated.
 pkgname=sett
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='Extended settings for the GNOME desktop'
 arch=('x86_64')
 url='https://github.com/paullinux-gn/Sett'
 license=('GPL-3.0-or-later')
-depends=('accountsservice>=26.27.3' 'colord-gtk4' 'fontconfig' 'gcr-4' 'glib2>=2.90'
+depends=('accountsservice>=26.27.3' 'colord-gtk4' 'dconf' 'fontconfig' 'gcr-4' 'glib2>=2.90'
          'gnome-bluetooth-3.0' 'gnome-desktop-4>=51' 'gnome-online-accounts' 'gnome-settings-daemon'
          'gsound' 'gsettings-desktop-schemas>=51' 'gtk4>=4.23' 'libadwaita' 'libepoxy'
          'libgtop' 'libgudev' 'libibus' 'libmm-glib' 'libnm' 'libnma-gtk4' 'libpulse'

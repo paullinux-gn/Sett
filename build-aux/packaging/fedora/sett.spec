@@ -1,5 +1,5 @@
 Name:           sett
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Extended settings for the GNOME desktop
 License:        GPL-3.0-or-later
@@ -56,6 +56,7 @@ BuildRequires:  pkgconfig(upower-glib) >= 1.90.6
 BuildRequires:  pkgconfig(x11)
 BuildRequires:  pkgconfig(xi)
 BuildRequires:  pkgconfig(xkbcommon)
+Requires:       dconf
 Requires:       gnome-settings-daemon
 Requires:       gsettings-desktop-schemas >= 51
 Requires:       tecla

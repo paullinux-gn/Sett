@@ -58,13 +58,14 @@ sort_func (gconstpointer a, gconstpointer b, gpointer user_data)
     return retval;
 }
 
-static void
+static CcBackgroundItem *
 add_file_from_info (BgRecentSource *self, GFile *file, GFileInfo *info)
 {
     g_autoptr(CcBackgroundItem) item = NULL;
     g_autofree gchar *source_uri = NULL;
     g_autofree gchar *uri = NULL;
     g_autofree gchar *name = NULL;
+    CcBackgroundItem *existing;
     GListStore *store;
     const gchar *content_type;
     guint64 mtime;
@@ -73,9 +74,12 @@ add_file_from_info (BgRecentSource *self, GFile *file, GFileInfo *info)
     mtime = g_file_info_get_attribute_uint64 (info, G_FILE_ATTRIBUTE_TIME_MODIFIED);
 
     if (!content_type || !g_content_type_is_a (content_type, "image/*"))
-        return;
+        return NULL;
 
     uri = g_file_get_uri (file);
+    existing = g_hash_table_lookup (self->items, uri);
+    if (existing != NULL)
+        return existing;
     name = g_strdup_printf ("Recent background %d", g_hash_table_size (self->items) + 1);
     item = cc_background_item_new (uri);
     g_object_set (G_OBJECT (item), "shading", G_DESKTOP_BACKGROUND_SHADING_SOLID, "placement",
@@ -86,6 +90,7 @@ add_file_from_info (BgRecentSource *self, GFile *file, GFileInfo *info)
     g_list_store_insert_sorted (store, item, sort_func, self);
 
     g_hash_table_insert (self->items, g_strdup (uri), g_object_ref (item));
+    return item;
 }
 
 static void
@@ -267,20 +272,29 @@ load_backgrounds (BgRecentSource *self)
 static void
 on_file_copied_cb (GObject *source, GAsyncResult *result, gpointer user_data)
 {
-    g_autoptr(BgRecentSource) self = BG_RECENT_SOURCE (user_data);
-    g_autofree gchar *original_file = NULL;
+    g_autoptr(GTask) task = G_TASK (user_data);
+    BgRecentSource *self = g_task_get_source_object (task);
+    GFile *destination = g_task_get_task_data (task);
+    g_autoptr(GFileInfo) info = NULL;
     g_autoptr(GError) error = NULL;
+    CcBackgroundItem *item;
 
-    g_file_copy_finish (G_FILE (source), result, &error);
-
-    if (error) {
-        if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
-            g_critical ("Failed to copy file: %s", error->message);
+    if (!g_file_copy_finish (G_FILE (source), result, &error)) {
+        g_task_return_error (task, g_steal_pointer (&error));
         return;
     }
 
-    original_file = g_file_get_path (G_FILE (source));
-    g_debug ("Successfully copied wallpaper: %s", original_file);
+    info = g_file_query_info (destination, ATTRIBUTES, G_FILE_QUERY_INFO_NONE, self->cancellable, &error);
+    if (info == NULL) {
+        g_task_return_error (task, g_steal_pointer (&error));
+        return;
+    }
+
+    item = add_file_from_info (self, destination, info);
+    if (item != NULL)
+        g_task_return_pointer (task, g_object_ref (item), g_object_unref);
+    else
+        g_task_return_new_error (task, G_IO_ERROR, G_IO_ERROR_INVALID_DATA, "The selected file is not an image");
 }
 
 static void
@@ -347,31 +361,36 @@ bg_recent_source_new (void)
 }
 
 void
-bg_recent_source_add_file (BgRecentSource *self, const gchar *path)
+bg_recent_source_add_file_async (BgRecentSource *self, GFile *file, GAsyncReadyCallback callback, gpointer user_data)
 {
     g_autoptr(GDateTime) now = NULL;
     g_autofree gchar *destination_name = NULL;
     g_autofree gchar *formatted_now = NULL;
     g_autofree gchar *basename = NULL;
     g_autoptr(GFile) destination = NULL;
-    g_autoptr(GFile) file = NULL;
+    g_autoptr(GTask) task = NULL;
 
     g_return_if_fail (BG_IS_RECENT_SOURCE (self));
-    g_return_if_fail (path && *path);
-
-    g_debug ("Importing wallpaper %s", path);
+    g_return_if_fail (G_IS_FILE (file));
 
     now = g_date_time_new_now_local ();
-    formatted_now = g_date_time_format (now, "%Y-%m-%d-%H-%M-%S");
-
-    file = g_file_new_for_path (path);
+    formatted_now = g_date_time_format (now, "%Y-%m-%d-%H-%M-%S-%f");
 
     basename = g_file_get_basename (file);
     destination_name = g_strdup_printf ("%s-%s", formatted_now, basename);
     destination = g_file_get_child (self->backgrounds_folder, destination_name);
 
+    task = g_task_new (self, self->cancellable, callback, user_data);
+    g_task_set_task_data (task, g_object_ref (destination), g_object_unref);
     g_file_copy_async (file, destination, G_FILE_COPY_NONE, G_PRIORITY_DEFAULT, self->cancellable, NULL, NULL,
-                       on_file_copied_cb, g_object_ref (self));
+                       on_file_copied_cb, g_steal_pointer (&task));
+}
+
+CcBackgroundItem *
+bg_recent_source_add_file_finish (BgRecentSource *self, GAsyncResult *result, GError **error)
+{
+    g_return_val_if_fail (g_task_is_valid (result, self), NULL);
+    return g_task_propagate_pointer (G_TASK (result), error);
 }
 
 void

@@ -19,7 +19,7 @@ Build-Depends: debhelper-compat (= 13), blueprint-compiler (>= 0.19), git,
 
 Package: sett
 Architecture: amd64
-Depends: ${shlibs:Depends}, ${misc:Depends}, gnome-settings-daemon,
+Depends: ${shlibs:Depends}, ${misc:Depends}, dconf-gsettings-backend, gnome-settings-daemon,
  gsettings-desktop-schemas (>= 51), tecla, upower
 Recommends: gnome-shell, network-manager, modemmanager
 Description: extended settings for the GNOME desktop
